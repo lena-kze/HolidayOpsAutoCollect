@@ -1,0 +1,7 @@
+<root>
+   <id>com.github.lena.holidayopsautocollect</id>
+   <version>1.0.0</version>
+   <name>HolidayOpsAutoCollect</name>
+   <description>Sammelt beim Login und beim Betreten der Garage automatisch die Feiertagsressourcen ein: die eigenen und die der besten Freunde. Ohne das Feiertagsdorf zu oeffnen, Meldungen kommen unten rechts. Einstellbar per Mod-Konfigurator.</description>
+   <author>Lena_Kze</author>
+</root>

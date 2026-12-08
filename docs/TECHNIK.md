@@ -1,0 +1,80 @@
+# Technik
+
+Stand: Client 2.4.2.1 (#1011), Feiertags-Ops 2027 (`res/packages/holiday_ops.pkg`).
+
+## Wie das Spiel selbst abholt (dekompiliert, uncompyle6)
+
+### Eigene Ressourcen
+
+* `holiday_ops/helpers/ho_resource_collecting_helper.py`
+  * `isCollectingAvailable(forceFriend=False)` / `getCollectingCooldownTime()`:
+    Abklingzeit aus `itemsCache.items.festivity.getResourceCollecting()` und der
+    Server-Config (`ResourceCollectingConfig`, Cooldown in Sekunden oder `endOfGameDay`).
+  * `ResourceCollectingHelper.collect()` (Button im Dorf) →
+    `holiday_ops.processor.CollectingResourcesProcessor().request()` →
+    Server-Befehl `CMD_HOLIDAY_OPS_MANUAL_RESOURCE_COLLECTING`.
+  * Bei Erfolg schickt der Prozessor selbst die Meldung
+    `SCH_CLIENT_MSG_TYPE.HO_COLLECTING_MESSAGE` (unten rechts).
+* `holiday_ops/notification/listeners.py` (`HOResourceReminderListener`): das Spiel
+  prüft beim Login nur, ob abgeholt werden kann, und zeigt eine Erinnerung.
+
+### Ressourcen bei Freunden
+
+* `holiday_ops/gui/game_control/friend_service_controller.py`
+  * `updateFriendList()` → `FriendListCtx`: Freunde + beste Freunde
+    (`best_friends[*].resources_gather_cooldown` = Zeitstempel, `removed`).
+  * Im Dorf: `enterFriendHangar(spaId)` → `FriendStateCtx(spaId)`, dann
+    `collectFriendResources()` → `GatherFriendsResourcesCtx(spaId)` (POST an den
+    Freundes-Web-Service). `collectFriendResources` verlangt nur clientseitig,
+    dass man in der Garage des Freundes steht.
+  * Danach Meldung „Ressourcen bei *Freund*“ und `onSwitchFriendCollectingState(False)`.
+
+## Was der Mod macht
+
+Kein Method-Patching, keine ersetzten Dateien. Nur Event-Abos:
+
+| Event | Aktion |
+|---|---|
+| `g_playerEvents.onAccountShowGUI` (Login, jede Rückkehr in die Garage) | nach 4 s prüfen |
+| Timer (nächstes Cooldown-Ende + 5 s, mind. 30 s, max. 1 h) | erneut prüfen, z. B. beim Tageswechsel |
+| `g_playerEvents.onAvatarBecomePlayer` (Schlacht) | Timer stoppen |
+| `g_playerEvents.onDisconnected` | Timer stoppen, Sperren zurücksetzen |
+
+Prüfung (`collector.py`):
+
+1. Warten, bis Lobby, `IItemsCache`, `IHolidayOpsController` (Event-Status gesetzt)
+   und `IFriendServiceController` bereit sind (max. 1 min, alle 5 s).
+2. Event nicht aktiv → nichts tun.
+3. Eigene Ressourcen verfügbar → `CollectingResourcesProcessor().request()`
+   (wie der Button, nur ohne Warte-Overlay). Fehlertext des Spiels wird angezeigt.
+4. `updateFriendList()`, dann für jeden besten Freund mit abgelaufener Abklingzeit
+   dasselbe wie im Dorf: `FriendStateCtx` (Garage besuchen) → `GatherFriendsResourcesCtx`,
+   danach die Spiel-Meldung und `onSwitchFriendCollectingState(False)`, damit sich
+   Erinnerungen und Marker des Spiels aktualisieren.
+5. Timer auf das nächste Cooldown-Ende planen.
+
+Alle Spielzugriffe liegen in `game_api.py`.
+
+Schutz vor Request-Spam:
+
+* nach jedem Versuch ist das Ziel (eigene / ein Freund) gesperrt:
+  2 min nach Erfolg (bis die Server-Daten synchron sind), 10 min nach Fehler,
+* nie zwei Durchläufe parallel (Rückfall nach 2 min, falls eine Antwort ausbleibt).
+
+## Verträglichkeit
+
+* Paketname `holidayopsautocollect`, keine gemeinsamen Module mit anderen Mods.
+* HolidayOpsFastTransitions patcht nur das Garagen-Kamerasystem, dieser Mod
+  berührt keine Kamera- oder UI-Klassen.
+* Öffnet man währenddessen selbst das Dorf, sieht man denselben Zustand wie nach
+  einem Klick auf „Sammeln“ (das Spiel aktualisiert sich über `onClientUpdated`).
+
+## Log-Einträge (`python.log`)
+
+```
+holidayopsautocollect.collector: Auto-Sammeln aktiv (Login / Garage)
+holidayopsautocollect.settings_ui: Einstellungsseite registriert
+holidayopsautocollect: HolidayOpsAutoCollect initialisiert (enabled=True own=True friends=True)
+holidayopsautocollect.collector: Eigene Ressourcen werden abgeholt
+holidayopsautocollect.collector: Ressourcen bei Freund 123456 werden abgeholt
+```
