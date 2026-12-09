@@ -1,4 +1,5 @@
-# HolidayOpsAutoCollect - sammelt die Feiertagsressourcen automatisch ein.
+# HolidayOpsAutoCollect - sammelt die Feiertagsressourcen automatisch ein und
+# schliesst auf Wunsch Steves Aufgaben mit Bernstein/Meteoreisen ab.
 #
 # Ansatz: kein Method-Patching. Der Mod hoert nur auf g_playerEvents
 # (Garage angezeigt / Schlacht / Verbindung getrennt) und ruft danach
@@ -26,6 +27,7 @@ class HolidayOpsAutoCollectMod(object):
             g_config.load()
             from holidayopsautocollect.collector import g_collector
             g_collector.start()
+            self.__startQuestBuyer()
             self.__registerSettingsSafely()
             self.__inited = True
             logger.info('%s initialisiert (%s)', MOD_NAME, g_config.describe())
@@ -36,9 +38,20 @@ class HolidayOpsAutoCollectMod(object):
         try:
             from holidayopsautocollect.collector import g_collector
             g_collector.stop()
+            from holidayopsautocollect.quest_buyer import g_questBuyer
+            g_questBuyer.stop()
         except Exception:
             logger.error('%s: Fehler beim Beenden', MOD_NAME, exc_info=True)
         self.__inited = False
+
+    @staticmethod
+    def __startQuestBuyer():
+        # eigenstaendig: faellt der Auto-Kauf aus, sammelt der Mod trotzdem
+        try:
+            from holidayopsautocollect.quest_buyer import g_questBuyer
+            g_questBuyer.start()
+        except Exception:
+            logger.error('%s: Auto-Kauf nicht gestartet', MOD_NAME, exc_info=True)
 
     @staticmethod
     def __registerSettingsSafely():

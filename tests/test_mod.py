@@ -3,6 +3,7 @@
 
 * collector.py wird mit einer Attrappe von GameApi getestet.
 * game_api.py wird mit Attrappen der Spielmodule (Stand 2.4.2.1) getestet.
+* quest_buyer.py (Auto-Kauf von Steves Aufgaben) mit einer eigenen Attrappe.
 """
 import json
 import os
@@ -52,7 +53,7 @@ def _module(name, **attrs):
 
 _module('adisp', adisp_async=adisp_async, adisp_process=adisp_process)
 
-from holidayopsautocollect import collector, settings_ui  # noqa: E402
+from holidayopsautocollect import collector, settings_ui, quest_buyer  # noqa: E402
 from holidayopsautocollect import config as cfgmod  # noqa: E402
 from holidayopsautocollect.translations import _TEXTS  # noqa: E402
 
@@ -627,13 +628,14 @@ class ConfigTests(unittest.TestCase):
 
     def test_sanitize(self):
         s = cfgmod.sanitize({'enabled': 'x', 'collectOwn': 0, 'extra': 1})
-        self.assertEqual(s, {'enabled': True, 'collectOwn': False, 'collectFriends': True})
+        self.assertEqual(s, {'enabled': True, 'collectOwn': False, 'collectFriends': True, 'buyQuests': True})
         self.assertEqual(cfgmod.sanitize(None), cfgmod.DEFAULTS)
 
     def test_disabled_overrides(self):
         cfgmod.g_config.values.update(enabled=False)
         self.assertFalse(cfgmod.g_config.collectOwn)
         self.assertFalse(cfgmod.g_config.collectFriends)
+        self.assertFalse(cfgmod.g_config.buyQuests)
 
     def test_load_creates_default_file(self):
         cfgmod.g_config.load()
@@ -656,13 +658,13 @@ class ConfigTests(unittest.TestCase):
 class SettingsUiTests(ConfigTests):
 
     def test_msa_roundtrip(self):
-        values = cfgmod.sanitize({'enabled': False, 'collectOwn': True, 'collectFriends': False})
+        values = cfgmod.sanitize({'enabled': False, 'collectOwn': True, 'collectFriends': False, 'buyQuests': False})
         self.assertEqual(cfgmod.sanitize(settings_ui.fromMsaSettings(settings_ui.toMsaSettings(values))), values)
 
     def test_template_vars(self):
         t = settings_ui.buildTemplate(cfgmod.DEFAULTS)
         names = [c.get('varName') for col in ('column1', 'column2') for c in t[col] if c.get('varName')]
-        self.assertEqual(sorted(names), ['collectFriends', 'collectOwn'])
+        self.assertEqual(sorted(names), ['buyQuests', 'collectFriends', 'collectOwn'])
 
     def test_register_and_change(self):
         class Api(object):
@@ -678,6 +680,164 @@ class SettingsUiTests(ConfigTests):
         self.assertFalse(cfgmod.g_config.collectOwn)
         api.cb('other.mod', {'collectOwn': True})
         self.assertFalse(cfgmod.g_config.collectOwn)
+
+
+class _Quest(object):
+
+    def __init__(self, currency, price, available=True):
+        self.currency, self.price, self.available = currency, price, available
+
+
+class QuestFakeApi(object):
+
+    def __init__(self, quests, completed=0, balance=None, ready=True):
+        self.questList = quests
+        self.completed = completed
+        self.balances = balance or {}
+        self.isReady = ready
+        self.bought = []
+        self.notified = []
+        self.handlers = []
+        self.answer = 0
+
+    def subscribe(self, handler):
+        self.handlers.append(handler)
+
+    def unsubscribe(self, handler):
+        self.handlers.remove(handler)
+
+    def ready(self):
+        return self.isReady
+
+    def guests(self):
+        return ('guestA',)
+
+    def quests(self, guestName):
+        return self.questList
+
+    def completedCount(self, guestName):
+        return self.completed
+
+    def isAvailable(self, quest):
+        return quest.available
+
+    def price(self, quest):
+        return quest.currency, quest.price
+
+    def balance(self, currency):
+        return self.balances.get(currency, 0)
+
+    def buy(self, guestName, index, callback):
+        self.bought.append(index)
+        if self.answer >= 0:
+            quest = self.questList[index]
+            self.balances[quest.currency] -= quest.price
+            self.completed += 1
+        callback(self.answer, '', {'q': index})
+
+    def notifyPurchased(self, ext):
+        self.notified.append(ext)
+
+
+class QuestBuyerTests(unittest.TestCase):
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        cfgmod.g_config.path = os.path.join(self.tmp, 'cfg', 'config.json')
+        cfgmod.g_config.values = dict(cfgmod.DEFAULTS)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+
+    def make(self, api):
+        self.now = [1000.0]
+        self.pending = []
+        buyer = quest_buyer.QuestAutoBuyer(apiFactory=lambda: api,
+                                       callLater=lambda d, f: self.pending.append(f) or len(self.pending),
+                                       cancel=lambda cid: None, clock=lambda: self.now[0])
+        buyer.onLobby()
+        return buyer
+
+    def run_pending(self):
+        while self.pending:
+            self.pending.pop(0)()
+
+    def test_buys_chain_with_amber_and_iron(self):
+        api = QuestFakeApi([_Quest('ny_amber', 100), _Quest('ny_iron', 50), _Quest('ny_amber', 500)],
+                      balance={'ny_amber': 250, 'ny_iron': 60})
+        self.make(api)
+        self.run_pending()
+        self.assertEqual(api.bought, [0, 1])
+        self.assertEqual(api.notified, [{'q': 0}, {'q': 1}])
+
+    def test_never_spends_crystal_or_emerald(self):
+        api = QuestFakeApi([_Quest('ny_crystal', 10), _Quest('ny_amber', 10)], balance={'ny_crystal': 999, 'ny_amber': 999})
+        self.make(api)
+        self.run_pending()
+        self.assertEqual(api.bought, [])
+
+    def test_waits_until_affordable(self):
+        api = QuestFakeApi([_Quest('ny_amber', 100)], balance={'ny_amber': 99})
+        self.make(api)
+        self.run_pending()
+        self.assertEqual(api.bought, [])
+        api.balances['ny_amber'] = 100
+        api.handlers[0]()  # onBalanceUpdated
+        self.run_pending()
+        self.assertEqual(api.bought, [0])
+
+    def test_locked_quest_and_all_done(self):
+        api = QuestFakeApi([_Quest('ny_amber', 1, available=False)], balance={'ny_amber': 9})
+        self.make(api)
+        self.run_pending()
+        api2 = QuestFakeApi([_Quest('ny_amber', 1)], completed=1, balance={'ny_amber': 9})
+        self.make(api2)
+        self.run_pending()
+        self.assertEqual(api.bought + api2.bought, [])
+
+    def test_switch_off(self):
+        api = QuestFakeApi([_Quest('ny_amber', 1)], balance={'ny_amber': 9})
+        cfgmod.g_config.values.update(buyQuests=False)
+        self.make(api)
+        self.run_pending()
+        cfgmod.g_config.values.update(buyQuests=True, enabled=False)
+        api.handlers[0]()
+        self.run_pending()
+        self.assertEqual(api.bought, [])
+
+    def test_wallet_unavailable(self):
+        api = QuestFakeApi([_Quest('ny_amber', 1)], balance={'ny_amber': 9}, ready=False)
+        self.make(api)
+        self.run_pending()
+        self.assertEqual(api.bought, [])
+
+    def test_server_error_pauses(self):
+        api = QuestFakeApi([_Quest('ny_amber', 1)], balance={'ny_amber': 9})
+        api.answer = -1
+        self.make(api)
+        self.run_pending()
+        api.handlers[0]()
+        self.run_pending()
+        self.assertEqual(api.bought, [0])
+        self.now[0] += quest_buyer.PAUSE_AFTER_ERROR + 1
+        api.answer = 0
+        api.handlers[0]()
+        self.run_pending()
+        self.assertEqual(api.bought, [0, 0])
+
+    def test_detach_unsubscribes(self):
+        api = QuestFakeApi([_Quest('ny_amber', 1)], balance={'ny_amber': 0})
+        buyer = self.make(api)
+        buyer.detach()
+        self.assertEqual(api.handlers, [])
+
+    def test_no_event_package(self):
+        def boom():
+            raise ImportError('holiday_ops')
+        buyer = quest_buyer.QuestAutoBuyer(apiFactory=boom, callLater=lambda d, f: self.fail('kein Check'))
+        buyer.onLobby()
+        buyer.schedule()
 
 
 class TranslationTests(unittest.TestCase):

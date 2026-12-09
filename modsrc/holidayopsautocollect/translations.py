@@ -12,6 +12,12 @@ _TEXTS = {
         'collectFriends_tip': u'Holt bei allen besten Freunden die Ressourcen ab, deren Abklingzeit '
                               u'abgelaufen ist, ohne ihre Garage zu öffnen.<br/>'
                               u'Für jeden Freund kommt die normale Meldung des Spiels.',
+        'quests_section': u'Aufgaben von Steve',
+        'buyQuests': u'Automatisch mit Bernstein / Meteoreisen abschließen',
+        'buyQuests_tip': u'Sobald genug warmer Bernstein oder Meteoreisen da ist, wird die nächste '
+                         u'Aufgabe von Steve automatisch abgeschlossen (ohne Bestätigungsdialog). '
+                         u'Jede Aufgabe erhöht die wirtschaftlichen Boni, z.B. Credits.<br/>'
+                         u'Aufgaben, die Bergkristall oder reinen Smaragd kosten, werden nie automatisch gekauft.',
     },
     'en': {
         'section': u'Collect resources automatically (login / garage)',
@@ -23,6 +29,12 @@ _TEXTS = {
         'collectFriends_tip': u'Collects the resources of every best friend whose cooldown has ended, '
                               u'without opening their garage.<br/>'
                               u'The game shows its usual notification for each friend.',
+        'quests_section': u"Steve's tasks",
+        'buyQuests': u'Complete automatically with amber / meteoric iron',
+        'buyQuests_tip': u"As soon as you have enough warm amber or meteoric iron, Steve's next task "
+                         u'is completed automatically (no confirmation dialog). '
+                         u'Every task raises the economic bonuses, e.g. credits.<br/>'
+                         u'Tasks that cost rock crystal or pure emerald are never bought automatically.',
     },
 }
 

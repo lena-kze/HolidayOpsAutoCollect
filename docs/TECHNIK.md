@@ -61,11 +61,30 @@ Schutz vor Request-Spam:
   2 min nach Erfolg (bis die Server-Daten synchron sind), 10 min nach Fehler,
 * nie zwei Durchläufe parallel (Rückfall nach 2 min, falls eine Antwort ausbleibt).
 
+## Auto-Kauf von Steves Aufgaben (`quest_buyer.py`)
+
+Ebenfalls nur Event-Listener. Bei jedem Garagen-Start (`g_playerEvents.onAccountShowGUI`)
+meldet sich der Mod an `currencies.onBalanceUpdated` und
+`ICelebrityController.onCelebCompletedTokensUpdated` an (beim Verlassen der Garage /
+Trennen wieder ab). Bei jeder Änderung, also auch direkt nach dem Auto-Sammeln, prüft er
+nach 1,5 s:
+
+* Event läuft (`IHolidayOpsController.isEnabled()`), Wallet verfügbar
+* nächste Aufgabe = Index `getCompletedGuestQuestsCount(guest)`, laut
+  `GuestsQuestsConfigHelper.isQuestAvailable` freigeschaltet
+* Preis (`getQuestPrice`) in `ny_amber` oder `ny_iron` und Kontostand reicht
+
+Dann ruft er denselben Server-Befehl wie der Kaufen-Button in Steves Aufgaben auf
+(`IFestivityFactory.getProcessor().buyCelebrityQuest(guest, index, cb)`), nur ohne
+Bestätigungsdialog, und zeigt dieselbe Systemnachricht (`HO_GUEST_QUEST_COMPLETED_MESSAGE`).
+Immer nur ein Kauf gleichzeitig; nach einem Erfolg wird nach 2 s die nächste Aufgabe
+geprüft. Lehnt der Server ab, pausiert der Auto-Kauf 2 Minuten.
+
 ## Verträglichkeit
 
 * Paketname `holidayopsautocollect`, keine gemeinsamen Module mit anderen Mods.
-* HolidayOpsFastTransitions patcht nur das Garagen-Kamerasystem, dieser Mod
-  berührt keine Kamera- oder UI-Klassen.
+* HolidayOpsFastTransitions patcht nur das Garagen-Kamerasystem und die Dorf-Ansicht,
+  dieser Mod berührt keine Kamera- oder UI-Klassen.
 * Öffnet man währenddessen selbst das Dorf, sieht man denselben Zustand wie nach
   einem Klick auf „Sammeln“ (das Spiel aktualisiert sich über `onClientUpdated`).
 
@@ -74,7 +93,8 @@ Schutz vor Request-Spam:
 ```
 holidayopsautocollect.collector: Auto-Sammeln aktiv (Login / Garage)
 holidayopsautocollect.settings_ui: Einstellungsseite registriert
-holidayopsautocollect: HolidayOpsAutoCollect initialisiert (enabled=True own=True friends=True)
+holidayopsautocollect: HolidayOpsAutoCollect initialisiert (enabled=True own=True friends=True quests=True)
 holidayopsautocollect.collector: Eigene Ressourcen werden abgeholt
 holidayopsautocollect.collector: Ressourcen bei Freund 123456 werden abgeholt
+holidayopsautocollect.quest_buyer: Auto-Kauf: Aufgabe <Gast> #3 fuer 400 ny_amber
 ```

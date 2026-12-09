@@ -6,6 +6,8 @@
 #   enabled         Mod an/aus
 #   collectOwn      eigene Ressourcen (Bereich "Ressourcen" im Dorf) abholen
 #   collectFriends  Ressourcen bei den besten Freunden abholen
+#   buyQuests       Steves Aufgaben automatisch mit Bernstein/Meteoreisen
+#                   abschliessen
 
 import json
 import logging
@@ -20,6 +22,7 @@ DEFAULTS = {
     'enabled': True,
     'collectOwn': True,
     'collectFriends': True,
+    'buyQuests': True,
 }
 
 
@@ -55,9 +58,14 @@ class Config(object):
     def collectFriends(self):
         return self.enabled and self.values['collectFriends']
 
+    @property
+    def buyQuests(self):
+        return self.enabled and self.values['buyQuests']
+
     def describe(self):
-        return 'enabled=%s own=%s friends=%s' % (
-            self.values['enabled'], self.values['collectOwn'], self.values['collectFriends'])
+        return 'enabled=%s own=%s friends=%s quests=%s' % (
+            self.values['enabled'], self.values['collectOwn'], self.values['collectFriends'],
+            self.values['buyQuests'])
 
     def load(self):
         raw = None

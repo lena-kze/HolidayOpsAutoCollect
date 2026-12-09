@@ -79,8 +79,14 @@ def install(wotmod):
     if not dirs:
         sys.exit('Kein mods/<Version>-Ordner unter %s gefunden.' % WOT_PATH)
     target_dir = max(dirs, key=lambda d: [int(x) for x in os.path.basename(d).split('.')])
+    # Erst alte Versionen entfernen. Laeuft WoT, sind sie gesperrt: dann
+    # nichts kopieren, sonst laegen zwei Versionen nebeneinander.
     for old in glob.glob(os.path.join(target_dir, NAME + '_*.wotmod')):
-        os.remove(old)
+        try:
+            os.remove(old)
+        except OSError:
+            sys.exit('%s ist gesperrt - World of Tanks laeuft noch. Spiel schliessen und '
+                     '"py -3 tools\\build.py --install" erneut ausfuehren.' % os.path.basename(old))
     shutil.copy2(wotmod, target_dir)
     print('Installiert: %s' % os.path.join(target_dir, os.path.basename(wotmod)))
     # Aslain-Modpack installiert Custom_mods bei jedem Durchlauf mit.
