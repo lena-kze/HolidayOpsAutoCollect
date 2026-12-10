@@ -1,6 +1,20 @@
 ## To-do
 
-### Geschenkautomat: Münzen werden nicht eingelöst (gemeldet 2026-12-10, v1.2.0)
+### ~~Geschenkautomat: Münzen werden nicht eingelöst~~ (gemeldet 2026-12-10, v1.2.0; behoben in 1.2.1)
+
+**Noch offen: Live-Test mit Münzen.** Sobald Lena wieder Münzen hat, im game.log prüfen,
+ob kurz nach dem Login `Dorf-Automatik: Geschenkautomat - Muenze einwerfen` kommt.
+
+Ursachen, gefunden in 1.2.1:
+
+- `currencies.getCoinsCount()` ist ein zwischengespeicherter Zähler. Er stand nach dem
+  Login auf 0, obwohl 3 Münzen da waren (Test 23:08). Jetzt wird direkt aus dem Inventar
+  gelesen.
+- Bei `COOLDOWN` wird nach 5 s erneut versucht. Nach jeder Pause gibt es einen
+  automatischen neuen Versuch. Liegen Beutel für Pet Auto Claim bereit, wartet der Automat
+  damit.
+
+Ursprüngliche Meldung:
 
 Lena: Die Münzen am Automaten wurden nicht automatisch eingelöst.
 

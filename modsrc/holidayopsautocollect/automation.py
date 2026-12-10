@@ -27,6 +27,14 @@
 # Muenzen, Event-Daten, Beuteln und Steves Aufgaben. Kein Method-Patching.
 # Solange der Spieler selbst im Feiertagsdorf ist, wartet die Automatik
 # (keine Konflikte mit Animationen/Fenstern) und prueft alle 5 s erneut.
+# Endet eine Pause (Fehler, Sperrzeit), plant die Automatik selbst die
+# naechste Pruefung ein.
+#
+# Kisten-Sperre: Zwischen zwei geoeffneten Kisten (Muenze und Beutel sind
+# beides Lootboxen) antwortet der Server kurz mit COOLDOWN. Das gilt nicht als
+# Fehler: kein Fehlertext, neuer Versuch nach 5 s. Oeffnet "Pet Auto Claim"
+# gerade Beutel, wartet der Automat damit (max. 60 s), denn dessen Beutel-Logik
+# versucht einen abgelehnten Beutel erst wieder, wenn sich die Anzahl aendert.
 
 import logging
 import random
@@ -43,6 +51,11 @@ AFTER_ACTION_DELAY = 2.0
 PAUSE_AFTER_ERROR = 120.0    # erste Pause nach einem Fehler, verdoppelt sich je Fehler
 MAX_ERROR_PAUSE = 1800.0
 VILLAGE_RECHECK = 5.0
+COOLDOWN = 'cooldown'        # Rueckgabe einer Aktion: Server-Sperre zwischen zwei Kisten
+COOLDOWN_RETRY = 5.0
+MAX_COOLDOWN_RETRIES = 6     # danach zaehlt es als normaler Fehler
+SACK_WAIT = 3.0              # Automat wartet, solange gerade Beutel geoeffnet werden ...
+SACK_DEFER_MAX = 60.0        # ... aber hoechstens so lange
 PIGGY_GUARD = 60.0           # s, bis die Server-Quests nach dem Abholen synchron sind
 PET_GUARD = 30.0             # s, bis die Haustier-Daten nach dem Abholen synchron sind
 RATE_WINDOW = 60.0
@@ -134,13 +147,20 @@ def pickDecoration(emptySlots, rng=random):
 
 
 # --- Aufgaben ---------------------------------------------------------------
+class Wait(object):
+    """Rueckgabe von find(): jetzt nicht, aber in `seconds` erneut pruefen."""
+
+    def __init__(self, seconds):
+        self.seconds = seconds
+
+
 class _Task(object):
     name = ''
     configKey = ''
     guard = 0.0
     needsHO = True   # nur waehrend des Feiertags-Events
 
-    def find(self, api):
+    def find(self, api, now):
         raise NotImplementedError
 
     def perform(self, api, target, done):
@@ -154,7 +174,7 @@ class OpenSacksTask(_Task):
     name = 'Ferdinands Beutel'
     configKey = 'openSacks'
 
-    def find(self, api):
+    def find(self, api, now):
         if api.sacksHandledElsewhere():
             _logOnce('sacks', 'Dorf-Automatik: Ferdinands Beutel oeffnet ein anderer Mod (Pet Auto Claim) oder das Spiel')
             return None
@@ -172,7 +192,7 @@ class PiggyBankTask(_Task):
     configKey = 'claimPiggyBank'
     guard = PIGGY_GUARD
 
-    def find(self, api):
+    def find(self, api, now):
         return True if isPiggyRewardPending(api.piggyStatus()) else None
 
     def perform(self, api, target, done):
@@ -186,8 +206,23 @@ class GiftMachineTask(_Task):
     name = 'Geschenkautomat'
     configKey = 'useGiftMachine'
 
-    def find(self, api):
-        return True if api.coinsCount() > 0 and api.giftMachineFree() else None
+    def __init__(self):
+        self._deferSince = None
+
+    def find(self, api, now):
+        if api.coinsCount() <= 0 or not api.giftMachineFree():
+            self._deferSince = None
+            return None
+        if api.sackOpening():
+            return Wait(SACK_WAIT)
+        if api.otherModOpensSacks() and findSack(api.sacks(), api.sackOwnerLevel()) is not None:
+            if self._deferSince is None:
+                self._deferSince = now
+            if now - self._deferSince < SACK_DEFER_MAX:
+                return Wait(SACK_WAIT)
+        else:
+            self._deferSince = None
+        return True
 
     def perform(self, api, target, done):
         api.applyCoin(done)
@@ -200,7 +235,7 @@ class UpgradeTask(_Task):
     name = 'Aufwerten'
     configKey = 'upgradeObjects'
 
-    def find(self, api):
+    def find(self, api, now):
         return findUpgrade(api.upgradeCandidates(), api.balance)
 
     def perform(self, api, target, done):
@@ -211,7 +246,7 @@ class DecorationTask(_Task):
     name = 'Dekoration'
     configKey = 'hangDecorations'
 
-    def find(self, api):
+    def find(self, api, now):
         return pickDecoration(api.emptySlots())
 
     def perform(self, api, target, done):
@@ -226,7 +261,7 @@ class QuestTask(_Task):
     name = 'Steves Aufgabe'
     configKey = 'buyQuests'
 
-    def find(self, api):
+    def find(self, api, now):
         return findNextPurchase(api)
 
     def perform(self, api, target, done):
@@ -254,7 +289,7 @@ class PetTask(_Task):
     guard = PET_GUARD
     needsHO = False
 
-    def find(self, api):
+    def find(self, api, now):
         if api.petHandledElsewhere():
             _logOnce('pet', 'Dorf-Automatik: Haustier uebernimmt Pet Auto Claim')
             return None
@@ -274,21 +309,22 @@ class PetTask(_Task):
         return 'Geschenk abholen' if target == 'gift' else 'Synergie-Klick'
 
 
-TASKS = (OpenSacksTask(), PiggyBankTask(), GiftMachineTask(), UpgradeTask(), DecorationTask(), QuestTask(),
-         PetTask())
+TASK_CLASSES = (OpenSacksTask, PiggyBankTask, GiftMachineTask, UpgradeTask, DecorationTask, QuestTask, PetTask)
 
 
 # --- Ablaufsteuerung --------------------------------------------------------
 class VillageAutomation(object):
 
-    def __init__(self, apiFactory=None, callLater=None, cancel=None, clock=time.time, tasks=TASKS):
+    def __init__(self, apiFactory=None, callLater=None, cancel=None, clock=time.time, tasks=None):
         self._apiFactory = apiFactory or self._gameApi
         self._callLater = callLater or self._bwCallback
         self._cancel = cancel or self._bwCancel
         self._clock = clock
-        self._tasks = tasks
+        self._tasks = tasks if tasks is not None else [cls() for cls in TASK_CLASSES]
         self._api = None
         self._callbackID = None
+        self._callbackAt = 0.0
+        self._cooldowns = {}
         self._busy = False
         self._pausedUntil = {}
         self._failures = {}
@@ -361,8 +397,14 @@ class VillageAutomation(object):
     # --- Ablauf --------------------------------------------------------------
     def schedule(self, *_, **kwargs):
         delay = kwargs.get('delay', CHECK_DELAY)
-        if self._api is None or self._callbackID is not None:
+        if self._api is None:
             return
+        at = self._clock() + delay
+        if self._callbackID is not None:
+            if at >= self._callbackAt:
+                return  # frueher schon eine Pruefung geplant
+            self._cancelPending()  # z.B. lange Pause geplant, jetzt Ereignis
+        self._callbackAt = at
         self._callbackID = self._callLater(delay, self._check)
 
     def _cancelPending(self):
@@ -397,21 +439,31 @@ class VillageAutomation(object):
         except Exception:
             logger.error('Dorf-Automatik: Zustand nicht pruefbar', exc_info=True)
             return
+        wakeAt = []
         for task in self._tasks:
-            if not config.isOn(task.configKey) or now < self._pausedUntil.get(task.name, 0):
+            if not config.isOn(task.configKey) or (task.needsHO and not hoReady):
                 continue
-            if task.needsHO and not hoReady:
+            pausedUntil = self._pausedUntil.get(task.name, 0)
+            if now < pausedUntil:
+                wakeAt.append(pausedUntil)
                 continue
             try:
-                target = task.find(api)
+                target = task.find(api, now)
             except Exception:
                 self._pausedUntil[task.name] = now + MAX_ERROR_PAUSE
+                wakeAt.append(now + MAX_ERROR_PAUSE)
                 logger.error('Dorf-Automatik: %s nicht pruefbar', task.name, exc_info=True)
                 continue
             if target is None:
                 continue
+            if isinstance(target, Wait):
+                wakeAt.append(now + target.seconds)
+                continue
             self._run(api, task, target)
             return
+        if wakeAt:
+            # naechste Pruefung, sobald eine Pause/Wartezeit endet
+            self.schedule(delay=max(min(wakeAt) - now, CHECK_DELAY))
 
     def _run(self, api, task, target):
         logger.info('Dorf-Automatik: %s - %s', task.name, task.describe(target))
@@ -427,6 +479,17 @@ class VillageAutomation(object):
         self._busy = False
         if api is not self._api:
             return  # inzwischen Garage verlassen
+        if ok == COOLDOWN:
+            retries = self._cooldowns.get(task.name, 0) + 1
+            if retries <= MAX_COOLDOWN_RETRIES:
+                self._cooldowns[task.name] = retries
+                self._pausedUntil[task.name] = self._clock() + COOLDOWN_RETRY
+                logger.info('Dorf-Automatik: %s - Server-Sperre (COOLDOWN), neuer Versuch in %ss',
+                            task.name, COOLDOWN_RETRY)
+                self.schedule()
+                return
+            ok = False
+        self._cooldowns.pop(task.name, None)
         if ok:
             self._failures.pop(task.name, None)
             if task.guard:

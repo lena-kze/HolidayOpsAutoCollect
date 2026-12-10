@@ -23,6 +23,24 @@ def _instance(skeleton):
     return dependency.instance(skeleton)
 
 
+def _quietCooldown(processorCls):
+    """Unterklasse eines Kisten-Prozessors: eine COOLDOWN-Antwort des Servers
+    (zu schnell nach der letzten Kiste) erzeugt keinen Fehlertext, sondern
+    setzt nur `cooldown`."""
+
+    class _QuietCooldown(processorCls):
+        cooldown = False
+
+        def _errorHandler(self, code, errStr='', ctx=None):
+            if errStr == 'COOLDOWN':
+                from gui.shared.gui_items.processors import makeError
+                self.cooldown = True
+                return makeError('')
+            return super(_QuietCooldown, self)._errorHandler(code, errStr, ctx)
+
+    return _QuietCooldown
+
+
 def _pushI18n(result):
     if result is not None and result.userMsg:
         from gui import SystemMessages
@@ -110,14 +128,18 @@ class VillageApi(object):
                 return module
         return None
 
-    def sacksHandledElsewhere(self):
-        """True, wenn "Pet Auto Claim" Ferdinands Beutel oeffnet oder das
-        Spiel gerade selbst einen Beutel oeffnet."""
+    def otherModOpensSacks(self):
+        """True, wenn "Pet Auto Claim" Ferdinands Beutel oeffnet."""
         module = self._petAutoClaimModule()
-        if module is not None and getattr(module, '_sack_hooks', None) is not None:
-            return True
+        return bool(module is not None and getattr(module, '_sack_hooks', None) is not None)
+
+    def sackOpening(self):
+        """True, solange das Spiel (oder Pet Auto Claim) gerade einen Beutel oeffnet."""
         sacksHelper = self.ho.sacksHelper
         return bool(sacksHelper is not None and getattr(sacksHelper, '_HOSacksHelper__onOpenProcess', False))
+
+    def sacksHandledElsewhere(self):
+        return self.otherModOpensSacks() or self.sackOpening()
 
     @staticmethod
     def petHandledElsewhere():
@@ -142,8 +164,13 @@ class VillageApi(object):
     @adisp_process
     def openSack(self, box, callback):
         from holiday_ops.processor import HOLootBoxOpenProcessor
+        from holidayopsautocollect.automation import COOLDOWN
         # Erfolg: der Prozessor zeigt selbst die Belohnungs-Meldung.
-        result = yield HOLootBoxOpenProcessor(box, 1).request()
+        processor = _quietCooldown(HOLootBoxOpenProcessor)(box, 1)
+        result = yield processor.request()
+        if processor.cooldown:
+            callback(COOLDOWN)
+            return
         _pushI18n(result)
         callback(bool(result and result.success))
 
@@ -168,7 +195,11 @@ class VillageApi(object):
 
     # --- Geschenkautomat -----------------------------------------------------
     def coinsCount(self):
-        return self.ho.currencies.getCoinsCount()
+        # Nicht currencies.getCoinsCount(): der Wert ist zwischengespeichert und
+        # wird nur beim Garagen-Start und bei Token-Aenderungen neu gesetzt
+        # (beim Start evtl. noch 0/None). Daher direkt aus dem Inventar.
+        coins = self.ho.currencies.getCoins()
+        return (coins.getInventoryCount() or 0) if coins is not None else 0
 
     def giftMachineFree(self):
         # Animation laeuft noch (Dorf wird ohnehin abgewartet, siehe villageOpen)
@@ -180,12 +211,17 @@ class VillageApi(object):
         from gui.impl import backport
         from gui.impl.gen import R
         from holiday_ops.processor import ApplyHOCoinProcessor
+        from holidayopsautocollect.automation import COOLDOWN
         coins = self.ho.currencies.getCoins()
         if coins is None:
             callback(False)
             return
         # Erfolg: der Prozessor zeigt selbst die Belohnungs-Meldung.
-        result = yield ApplyHOCoinProcessor(coins).request()
+        processor = _quietCooldown(ApplyHOCoinProcessor)(coins)
+        result = yield processor.request()
+        if processor.cooldown:
+            callback(COOLDOWN)
+            return
         _pushI18n(result)
         ok = bool(result and result.success)
         if ok and not (result.auxData or {}).get('bonus'):

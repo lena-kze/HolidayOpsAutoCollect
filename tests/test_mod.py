@@ -714,6 +714,9 @@ class VillageFakeApi(object):
         self.slots = []             # [(slotID, {toyID: dropSource})]
         self.inVillage = False
         self.hoOn = True
+        self.coinCooldowns = 0      # so oft antwortet der Server noch mit COOLDOWN
+        self.opening = False
+        self.otherMod = False
         self.sacksElsewhere = False
         self.petElsewhere = False
         self.petGift = False
@@ -739,7 +742,13 @@ class VillageFakeApi(object):
         return self.hoOn
 
     def sacksHandledElsewhere(self):
-        return self.sacksElsewhere
+        return self.sacksElsewhere or self.otherMod or self.opening
+
+    def otherModOpensSacks(self):
+        return self.otherMod
+
+    def sackOpening(self):
+        return self.opening
 
     def petHandledElsewhere(self):
         return self.petElsewhere
@@ -799,6 +808,11 @@ class VillageFakeApi(object):
 
     def applyCoin(self, callback):
         self.log.append(('coin',))
+        if self.coinCooldowns:
+            self.coinCooldowns -= 1
+            return callback(automation.COOLDOWN)
+        if 'coin' in self.fail:
+            return callback(False)
         self.coins -= 1
         callback(True)
 
@@ -866,18 +880,33 @@ class AutomationTests(unittest.TestCase):
 
     def make(self, api):
         self.now = [1000.0]
-        self.pending = []
-        auto = automation.VillageAutomation(apiFactory=lambda: api,
-                                            callLater=lambda d, f: self.pending.append((d, f)) or len(self.pending),
-                                            cancel=lambda cid: None, clock=lambda: self.now[0])
+        self.pending = []           # [delay, func, faelligAm, id]
+        ids = [0]
+
+        def callLater(delay, func):
+            ids[0] += 1
+            self.pending.append([delay, func, self.now[0] + delay, ids[0]])
+            return ids[0]
+
+        def cancel(callbackID):
+            self.pending[:] = [p for p in self.pending if p[3] != callbackID]
+
+        auto = automation.VillageAutomation(apiFactory=lambda: api, callLater=callLater, cancel=cancel,
+                                            clock=lambda: self.now[0])
         auto.onLobby()
         return auto
 
-    def run_pending(self, limit=500):
-        while self.pending and limit:
-            delay, func = self.pending.pop(0)
-            self.now[0] += delay
-            func()
+    def run_pending(self, limit=500, horizon=10.0):
+        """Fuehrt alle Pruefungen aus, die innerhalb von `horizon` s faellig
+        werden (laengere Pausen bleiben geplant)."""
+        while limit:
+            due = [p for p in self.pending if p[2] <= self.now[0] + horizon]
+            if not due:
+                break
+            entry = min(due, key=lambda p: p[2])
+            self.pending.remove(entry)
+            self.now[0] = max(self.now[0], entry[2])
+            entry[1]()
             limit -= 1
 
     def kinds(self, api):
@@ -1123,8 +1152,83 @@ class AutomationTests(unittest.TestCase):
         self.make(api)
         self.run_pending(limit=automation.RATE_LIMIT + 1)
         self.assertEqual(len(api.log), automation.RATE_LIMIT)
-        self.run_pending()
+        self.run_pending(horizon=automation.RATE_PAUSE + 1)
         self.assertEqual(len(api.log), 100)
+
+    def test_coin_cooldown_retries_soon(self):
+        api = VillageFakeApi()
+        api.coins = 2
+        api.coinCooldowns = 1
+        self.make(api)
+        self.run_pending()
+        self.assertEqual(api.log, [('coin',)] * 3)
+        self.assertEqual(api.coins, 0)
+
+    def test_coin_cooldown_gives_up_after_retries(self):
+        api = VillageFakeApi()
+        api.coins = 1
+        api.coinCooldowns = 100
+        self.make(api)
+        self.run_pending()
+        self.assertEqual(len(api.log), automation.MAX_COOLDOWN_RETRIES + 1)
+        api.coinCooldowns = 0
+        self.run_pending(horizon=automation.PAUSE_AFTER_ERROR + 1)
+        self.assertEqual(api.coins, 0)
+
+    def test_retry_after_error_pause_without_event(self):
+        api = VillageFakeApi()
+        api.coins = 1
+        api.fail.add('coin')
+        self.make(api)
+        self.run_pending()
+        self.assertEqual(len(api.log), 1)
+        api.fail.clear()
+        self.run_pending(horizon=automation.PAUSE_AFTER_ERROR + 1)  # kein Ereignis noetig
+        self.assertEqual(api.coins, 0)
+
+    def test_event_during_long_pause_still_checks(self):
+        api = VillageFakeApi()
+        api.coins = 1
+        api.fail.add('coin')
+        self.make(api)
+        self.run_pending()
+        api.objects['Fir'] = [0, [{'ny_amber': 10}]]
+        api.balances['ny_amber'] = 10
+        api.fire()
+        self.run_pending()
+        self.assertIn(('upgrade', 'Fir'), api.log)
+
+    def test_coins_wait_for_pet_auto_claim_sacks(self):
+        api = VillageFakeApi()
+        api.coins = 1
+        api.otherMod = True
+        api.sackList = [['lvl1', 1, 1]]
+        self.make(api)
+        self.run_pending(limit=3)
+        self.assertEqual(api.log, [])
+        api.sackList[0][2] = 0  # Pet Auto Claim hat geoeffnet
+        self.run_pending()
+        self.assertEqual(api.log, [('coin',)])
+
+    def test_coins_wait_for_sacks_at_most_a_minute(self):
+        api = VillageFakeApi()
+        api.coins = 1
+        api.otherMod = True
+        api.sackList = [['lvl1', 1, 1]]
+        self.make(api)
+        self.run_pending(horizon=automation.SACK_DEFER_MAX + 10)
+        self.assertEqual(api.log, [('coin',)])
+
+    def test_coins_wait_while_sack_opening(self):
+        api = VillageFakeApi()
+        api.coins = 1
+        api.opening = True
+        self.make(api)
+        self.run_pending(limit=3)
+        self.assertEqual(api.log, [])
+        api.opening = False
+        self.run_pending()
+        self.assertEqual(api.log, [('coin',)])
 
     def test_find_error_skips_task(self):
         api = VillageFakeApi()

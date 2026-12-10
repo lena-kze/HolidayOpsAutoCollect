@@ -74,7 +74,7 @@ dieser Reihenfolge und führt die erste fällige aus. Danach wartet er 2 s und p
 |---|---|---|
 | `openSacks` | Beutel der aktuellen Ferdinand-Stufe im Inventar (`HOSacksHelper.__getSackToOpen`) | `HOLootBoxOpenProcessor(beutel, 1)`; Belohnungs-Meldung kommt vom Prozessor |
 | `claimPiggyBank` | `getPiggyBankStatus()`: erreichte Stufen > abgeholte | `PiggyBankRewardsProcessor()` (danach 60 s Sperre bis zum Quest-Sync) |
-| `useGiftMachine` | `currencies.getCoinsCount() > 0`, keine Automaten-Animation (`isGiftMachineBusy`) | `ApplyHOCoinProcessor(muenzen)` |
+| `useGiftMachine` | `currencies.getCoins().getInventoryCount() > 0` (nicht `getCoinsCount()`: zwischengespeichert, nach dem Login evtl. 0), keine Automaten-Animation (`isGiftMachineBusy`) | `ApplyHOCoinProcessor(muenzen)` |
 | `upgradeObjects` | nächste Stufe (`ObjectsConfig.getObjectByID(obj).getNextLevel(level)`) bezahlbar | `BuyObjectLevel(obj)` ohne Dialog, Meldungen wie `HOGladeView.__onLevelUp` |
 | `hangDecorations` | leerer Platz (`slotsData[id] == INVALID_TOY_ID`), freigeschaltet wie `ToyHangValidator`, passende Deko mit `getCount() > 0` | `IHolidayOpsController.hangToy(toy, slot)` |
 | `buyQuests` | nächste Aufgabe von Steve freigeschaltet, Preis in `ny_amber`/`ny_iron` bezahlbar | `buyCelebrityQuest(guest, index)` + `HO_GUEST_QUEST_COMPLETED_MESSAGE` |
@@ -94,6 +94,17 @@ Weitere Regeln:
   diese Option: 2 min, bei jedem weiteren Fehler doppelt so lang (max. 30 min), damit
   Fehlermeldungen des Spiels nicht dauernd erscheinen. Notbremse: höchstens 20 Aktionen
   pro Minute.
+* Endet eine Pause, plant die Automatik selbst die nächste Prüfung (Timer). Ein Ereignis
+  während einer langen Pause zieht die Prüfung vor.
+* Kisten-Sperre: Münze (`hoCoin`) und Beutel (`hoSack`) sind beides Lootboxen. Direkt nach
+  einer geöffneten Kiste antwortet der Server mit `code=-5, error='COOLDOWN'`. Der Mod
+  öffnet mit einer eigenen Unterklasse des Prozessors (`_quietCooldown`), die dann keinen
+  Fehlertext erzeugt. Neuer Versuch nach 5 s, erst nach 6 Sperren in Folge zählt es als
+  Fehler.
+* Automat und Pet Auto Claim: Dessen Beutel-Logik versucht einen abgelehnten Beutel erst
+  wieder, wenn sich die Anzahl ändert. Liegen also Beutel bereit, die er öffnen wird
+  (oder öffnet das Spiel gerade einen, `HOSacksHelper.__onOpenProcess`), wartet der
+  Automat damit, höchstens 60 s.
 * Aufwerten: von den bezahlbaren Objekten das mit der niedrigsten Stufe.
 * Deko: Die Spieldaten (`item_defs/ho27/toys.xml`) kennen keine Stufe, nur die Herkunft
   (`dropSource`). Als Stufe gilt die Seltenheit: `advent_calendar` > `big_boxes` >
