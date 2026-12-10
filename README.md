@@ -6,10 +6,20 @@ abholt, ohne dass das Feiertagsdorf geöffnet werden muss:
 * **eigene Ressourcen** (Bereich „Ressourcen“ im Dorf)
 * **Ressourcen bei den besten Freunden**, deren Abklingzeit abgelaufen ist
 
-Außerdem schließt er **Steves Aufgaben automatisch ab**, sobald genug warmer
-Bernstein bzw. Meteoreisen da ist, also auch direkt nach dem Abholen. Jede
-Aufgabe erhöht die wirtschaftlichen Boni (u. a. Credits). Aufgaben, die
-Bergkristall oder reinen Smaragd kosten, kauft der Mod nie.
+Dazu erledigt er auf Wunsch die übrigen Klicks im Dorf (jeweils einzeln abschaltbar):
+
+* **Sparschwein bei Freunden:** fällige Belohnung abholen, damit verschwindet
+  auch der rote Punkt am Freunde-Tab
+* **Ferdinand (Redshire-Kater):** Beutel aus seinen Aufträgen öffnen
+  (seine Echtgeld-Pakete werden nie gekauft)
+* **Geschenkautomat:** vorhandene Münzen einwerfen (es werden nie Münzen gekauft)
+* **Dorf ausbauen:** Weihnachtsbaum, Weihnachtsmarkt und Installation aufwerten,
+  sobald die Ressourcen reichen
+* **Deko:** leere, freigeschaltete Plätze mit einer zufälligen Dekoration der
+  höchsten vorhandenen Stufe füllen (Aufgehängtes wird nie ersetzt)
+* **Steves Aufgaben** abschließen, sobald genug warmer Bernstein bzw. Meteoreisen
+  da ist. Jede Aufgabe erhöht die wirtschaftlichen Boni (u. a. Credits). Aufgaben,
+  die Bergkristall oder reinen Smaragd kosten, kauft der Mod nie.
 
 Geprüft wird beim **Login**, bei **jeder Rückkehr in die Garage** und per Timer
 zum nächsten Abklingzeit-Ende (z. B. **Tageswechsel**, während du in der Garage
@@ -29,18 +39,39 @@ bist). Es kommen die normalen Meldungen des Spiels unten rechts
 * **An/Aus:** Schalter des Mod-Konfigurators
 * **Eigene Ressourcen abholen** (Standard: an)
 * **Ressourcen bei Freunden abholen** (Standard: an)
+* **Sparschwein-Belohnung bei Freunden abholen** (Standard: an)
+* **Ferdinands Beutel öffnen** (Standard: an)
+* **Münzen im Geschenkautomaten einsetzen** (Standard: an)
+* **Baum, Markt und Installation aufwerten** (Standard: an): ohne Bestätigungsdialog,
+  das Objekt mit der niedrigsten Stufe zuerst
+* **Leere Deko-Plätze automatisch füllen** (Standard: an). Deko hat im Spiel keine
+  eigene Stufe, „Stufe“ ist hier die Herkunft, seltenste zuerst:
+  Adventskalender → große Kisten → Steve → Ferdinand → Aufwerten
 * **Steves Aufgaben automatisch mit Bernstein / Meteoreisen abschließen** (Standard: an):
   kauft immer die nächste freigeschaltete Aufgabe ohne Bestätigungsdialog, danach kommt
   die normale Systemnachricht des Spiels
+
+Solange du selbst im Feiertagsdorf bist, wartet die Dorf-Automatik und legt los, sobald
+du wieder in der Garage bist. So kommt sie dir nicht in die Quere. Das Ressourcen-Sammeln
+läuft trotzdem.
+
+Reihenfolge, wenn mehreres gleichzeitig ansteht: Beutel → Sparschwein → Automat →
+Aufwerten → Deko → Steves Aufgaben. Aufwerten kommt also vor Steves Aufgaben, falls
+beide dieselbe Ressource brauchen.
 
 Config-Datei: `[WoT]/mods/configs/HolidayOpsAutoCollect/config.json`
 
 ```json
 {
     "buyQuests": true,
+    "claimPiggyBank": true,
     "collectFriends": true,
     "collectOwn": true,
-    "enabled": true
+    "enabled": true,
+    "hangDecorations": true,
+    "openSacks": true,
+    "upgradeObjects": true,
+    "useGiftMachine": true
 }
 ```
 

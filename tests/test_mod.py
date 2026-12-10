@@ -3,7 +3,8 @@
 
 * collector.py wird mit einer Attrappe von GameApi getestet.
 * game_api.py wird mit Attrappen der Spielmodule (Stand 2.4.2.1) getestet.
-* quest_buyer.py (Auto-Kauf von Steves Aufgaben) mit einer eigenen Attrappe.
+* automation.py (Dorf-Automatik: Beutel, Sparschwein, Automat, Aufwerten, Deko,
+  Steves Aufgaben) mit einer eigenen Attrappe, village_api.py teilweise.
 """
 import json
 import os
@@ -53,7 +54,7 @@ def _module(name, **attrs):
 
 _module('adisp', adisp_async=adisp_async, adisp_process=adisp_process)
 
-from holidayopsautocollect import collector, settings_ui, quest_buyer  # noqa: E402
+from holidayopsautocollect import collector, settings_ui, automation  # noqa: E402
 from holidayopsautocollect import config as cfgmod  # noqa: E402
 from holidayopsautocollect.translations import _TEXTS  # noqa: E402
 
@@ -628,7 +629,7 @@ class ConfigTests(unittest.TestCase):
 
     def test_sanitize(self):
         s = cfgmod.sanitize({'enabled': 'x', 'collectOwn': 0, 'extra': 1})
-        self.assertEqual(s, {'enabled': True, 'collectOwn': False, 'collectFriends': True, 'buyQuests': True})
+        self.assertEqual(s, dict(cfgmod.DEFAULTS, collectOwn=False))
         self.assertEqual(cfgmod.sanitize(None), cfgmod.DEFAULTS)
 
     def test_disabled_overrides(self):
@@ -636,6 +637,7 @@ class ConfigTests(unittest.TestCase):
         self.assertFalse(cfgmod.g_config.collectOwn)
         self.assertFalse(cfgmod.g_config.collectFriends)
         self.assertFalse(cfgmod.g_config.buyQuests)
+        self.assertFalse(cfgmod.g_config.isOn('openSacks'))
 
     def test_load_creates_default_file(self):
         cfgmod.g_config.load()
@@ -658,13 +660,14 @@ class ConfigTests(unittest.TestCase):
 class SettingsUiTests(ConfigTests):
 
     def test_msa_roundtrip(self):
-        values = cfgmod.sanitize({'enabled': False, 'collectOwn': True, 'collectFriends': False, 'buyQuests': False})
+        values = cfgmod.sanitize({'enabled': False, 'collectFriends': False, 'buyQuests': False,
+                                  'useGiftMachine': False, 'hangDecorations': False})
         self.assertEqual(cfgmod.sanitize(settings_ui.fromMsaSettings(settings_ui.toMsaSettings(values))), values)
 
     def test_template_vars(self):
         t = settings_ui.buildTemplate(cfgmod.DEFAULTS)
         names = [c.get('varName') for col in ('column1', 'column2') for c in t[col] if c.get('varName')]
-        self.assertEqual(sorted(names), ['buyQuests', 'collectFriends', 'collectOwn'])
+        self.assertEqual(sorted(names), sorted(k for k in cfgmod.DEFAULTS if k != 'enabled'))
 
     def test_register_and_change(self):
         class Api(object):
@@ -688,17 +691,28 @@ class _Quest(object):
         self.currency, self.price, self.available = currency, price, available
 
 
-class QuestFakeApi(object):
+class VillageFakeApi(object):
+    """Attrappe von village_api.VillageApi mit veraenderlichem Zustand."""
 
-    def __init__(self, quests, completed=0, balance=None, ready=True):
-        self.questList = quests
+    def __init__(self, quests=(), completed=0, balance=None, ready=True):
+        self.questList = list(quests)
         self.completed = completed
-        self.balances = balance or {}
+        self.balances = dict(balance or {})
         self.isReady = ready
-        self.bought = []
-        self.notified = []
         self.handlers = []
+        self.log = []
+        self.notified = []
+        self.fail = set()
         self.answer = 0
+        self.sackList = []          # [[box, level, count]]
+        self.ownerLevel = 0
+        self.piggy = [0, 0, 0, 0]   # tokens, completed, received, max
+        self.piggyLag = False
+        self.coins = 0
+        self.machineFree = True
+        self.objects = OrderedDict()  # name -> [level, [preis je naechste Stufe]]
+        self.slots = []             # [(slotID, {toyID: dropSource})]
+        self.inVillage = False
 
     def subscribe(self, handler):
         self.handlers.append(handler)
@@ -706,9 +720,82 @@ class QuestFakeApi(object):
     def unsubscribe(self, handler):
         self.handlers.remove(handler)
 
+    def fire(self):
+        for handler in list(self.handlers):
+            handler()
+
     def ready(self):
         return self.isReady
 
+    def villageOpen(self):
+        return self.inVillage
+
+    def balance(self, currency):
+        return self.balances.get(currency, 0)
+
+    # Ferdinand
+    def sacks(self):
+        return [tuple(s) for s in self.sackList]
+
+    def sackOwnerLevel(self):
+        return self.ownerLevel
+
+    def openSack(self, box, callback):
+        self.log.append(('sack', box))
+        if 'sack' in self.fail:
+            return callback(False)
+        for s in self.sackList:
+            if s[0] == box:
+                s[2] -= 1
+        callback(True)
+
+    # Sparschwein
+    def piggyStatus(self):
+        return tuple(self.piggy)
+
+    def claimPiggy(self, callback):
+        self.log.append(('piggy',))
+        if not self.piggyLag:
+            self.piggy[2] = self.piggy[1]
+        callback('piggy' not in self.fail)
+
+    # Automat
+    def coinsCount(self):
+        return self.coins
+
+    def giftMachineFree(self):
+        return self.machineFree
+
+    def applyCoin(self, callback):
+        self.log.append(('coin',))
+        self.coins -= 1
+        callback(True)
+
+    # Aufwerten
+    def upgradeCandidates(self):
+        return [(name, level, prices[level]) for name, (level, prices) in self.objects.items()
+                if level < len(prices)]
+
+    def upgrade(self, name, callback):
+        self.log.append(('upgrade', name))
+        if 'upgrade' in self.fail:
+            return callback(False)
+        level, prices = self.objects[name]
+        for currency, count in prices[level].items():
+            self.balances[currency] -= count
+        self.objects[name][0] += 1
+        callback(True)
+
+    # Deko
+    def emptySlots(self):
+        return list(self.slots)
+
+    def hangToy(self, toyID, slotID, callback):
+        self.log.append(('toy', toyID, slotID))
+        self.slots = [s for s in self.slots if s[0] != slotID]
+        callback(True)
+
+    # Steve
     def guests(self):
         return ('guestA',)
 
@@ -724,11 +811,8 @@ class QuestFakeApi(object):
     def price(self, quest):
         return quest.currency, quest.price
 
-    def balance(self, currency):
-        return self.balances.get(currency, 0)
-
     def buy(self, guestName, index, callback):
-        self.bought.append(index)
+        self.log.append(('quest', index))
         if self.answer >= 0:
             quest = self.questList[index]
             self.balances[quest.currency] -= quest.price
@@ -739,7 +823,7 @@ class QuestFakeApi(object):
         self.notified.append(ext)
 
 
-class QuestBuyerTests(unittest.TestCase):
+class AutomationTests(unittest.TestCase):
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
@@ -749,95 +833,375 @@ class QuestBuyerTests(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.tmp)
 
-
     def make(self, api):
         self.now = [1000.0]
         self.pending = []
-        buyer = quest_buyer.QuestAutoBuyer(apiFactory=lambda: api,
-                                       callLater=lambda d, f: self.pending.append(f) or len(self.pending),
-                                       cancel=lambda cid: None, clock=lambda: self.now[0])
-        buyer.onLobby()
-        return buyer
+        auto = automation.VillageAutomation(apiFactory=lambda: api,
+                                            callLater=lambda d, f: self.pending.append((d, f)) or len(self.pending),
+                                            cancel=lambda cid: None, clock=lambda: self.now[0])
+        auto.onLobby()
+        return auto
 
-    def run_pending(self):
-        while self.pending:
-            self.pending.pop(0)()
+    def run_pending(self, limit=500):
+        while self.pending and limit:
+            delay, func = self.pending.pop(0)
+            self.now[0] += delay
+            func()
+            limit -= 1
 
+    def kinds(self, api):
+        return [entry[0] for entry in api.log]
+
+    # --- Steves Aufgaben ---------------------------------------------------
     def test_buys_chain_with_amber_and_iron(self):
-        api = QuestFakeApi([_Quest('ny_amber', 100), _Quest('ny_iron', 50), _Quest('ny_amber', 500)],
-                      balance={'ny_amber': 250, 'ny_iron': 60})
+        api = VillageFakeApi([_Quest('ny_amber', 100), _Quest('ny_iron', 50), _Quest('ny_amber', 500)],
+                             balance={'ny_amber': 250, 'ny_iron': 60})
         self.make(api)
         self.run_pending()
-        self.assertEqual(api.bought, [0, 1])
+        self.assertEqual(api.log, [('quest', 0), ('quest', 1)])
         self.assertEqual(api.notified, [{'q': 0}, {'q': 1}])
 
     def test_never_spends_crystal_or_emerald(self):
-        api = QuestFakeApi([_Quest('ny_crystal', 10), _Quest('ny_amber', 10)], balance={'ny_crystal': 999, 'ny_amber': 999})
+        api = VillageFakeApi([_Quest('ny_crystal', 10), _Quest('ny_amber', 10)],
+                             balance={'ny_crystal': 999, 'ny_amber': 999})
         self.make(api)
         self.run_pending()
-        self.assertEqual(api.bought, [])
+        self.assertEqual(api.log, [])
 
     def test_waits_until_affordable(self):
-        api = QuestFakeApi([_Quest('ny_amber', 100)], balance={'ny_amber': 99})
+        api = VillageFakeApi([_Quest('ny_amber', 100)], balance={'ny_amber': 99})
         self.make(api)
         self.run_pending()
-        self.assertEqual(api.bought, [])
+        self.assertEqual(api.log, [])
         api.balances['ny_amber'] = 100
-        api.handlers[0]()  # onBalanceUpdated
+        api.fire()  # onBalanceUpdated
         self.run_pending()
-        self.assertEqual(api.bought, [0])
+        self.assertEqual(api.log, [('quest', 0)])
 
     def test_locked_quest_and_all_done(self):
-        api = QuestFakeApi([_Quest('ny_amber', 1, available=False)], balance={'ny_amber': 9})
+        api = VillageFakeApi([_Quest('ny_amber', 1, available=False)], balance={'ny_amber': 9})
         self.make(api)
         self.run_pending()
-        api2 = QuestFakeApi([_Quest('ny_amber', 1)], completed=1, balance={'ny_amber': 9})
+        api2 = VillageFakeApi([_Quest('ny_amber', 1)], completed=1, balance={'ny_amber': 9})
         self.make(api2)
         self.run_pending()
-        self.assertEqual(api.bought + api2.bought, [])
+        self.assertEqual(api.log + api2.log, [])
 
-    def test_switch_off(self):
-        api = QuestFakeApi([_Quest('ny_amber', 1)], balance={'ny_amber': 9})
-        cfgmod.g_config.values.update(buyQuests=False)
-        self.make(api)
-        self.run_pending()
-        cfgmod.g_config.values.update(buyQuests=True, enabled=False)
-        api.handlers[0]()
-        self.run_pending()
-        self.assertEqual(api.bought, [])
-
-    def test_wallet_unavailable(self):
-        api = QuestFakeApi([_Quest('ny_amber', 1)], balance={'ny_amber': 9}, ready=False)
-        self.make(api)
-        self.run_pending()
-        self.assertEqual(api.bought, [])
-
-    def test_server_error_pauses(self):
-        api = QuestFakeApi([_Quest('ny_amber', 1)], balance={'ny_amber': 9})
+    def test_quest_server_error_pauses_only_quests(self):
+        api = VillageFakeApi([_Quest('ny_amber', 1)], balance={'ny_amber': 9})
         api.answer = -1
         self.make(api)
         self.run_pending()
-        api.handlers[0]()
+        api.coins = 1
+        api.fire()
         self.run_pending()
-        self.assertEqual(api.bought, [0])
-        self.now[0] += quest_buyer.PAUSE_AFTER_ERROR + 1
+        self.assertEqual(api.log, [('quest', 0), ('coin',)])
+        self.assertEqual(api.notified, [])
+        self.now[0] += automation.PAUSE_AFTER_ERROR + 1
         api.answer = 0
-        api.handlers[0]()
+        api.fire()
         self.run_pending()
-        self.assertEqual(api.bought, [0, 0])
+        self.assertEqual(api.log, [('quest', 0), ('coin',), ('quest', 0)])
+
+    # --- Ferdinand ---------------------------------------------------------
+    def test_opens_all_sacks_of_current_level(self):
+        api = VillageFakeApi()
+        api.ownerLevel = 1
+        api.sackList = [['lvl1', 1, 4], ['lvl2', 2, 3]]
+        self.make(api)
+        self.run_pending()
+        self.assertEqual(api.log, [('sack', 'lvl2')] * 3)
+
+    def test_sack_error_pauses_longer_each_time(self):
+        api = VillageFakeApi()
+        api.sackList = [['lvl1', 1, 2]]
+        api.fail.add('sack')
+        self.make(api)
+        self.run_pending()
+        api.fire()
+        self.run_pending()
+        self.assertEqual(api.log, [('sack', 'lvl1')])
+        self.now[0] += automation.PAUSE_AFTER_ERROR
+        api.fire()
+        self.run_pending()
+        self.assertEqual(len(api.log), 2)
+        self.now[0] += automation.PAUSE_AFTER_ERROR  # zweite Pause ist doppelt so lang
+        api.fire()
+        self.run_pending()
+        self.assertEqual(len(api.log), 2)
+        self.now[0] += automation.PAUSE_AFTER_ERROR
+        api.fail.clear()
+        api.fire()
+        self.run_pending()
+        self.assertEqual(len(api.log), 4)
+
+    def test_waits_while_player_in_village(self):
+        api = VillageFakeApi()
+        api.coins = 2
+        api.inVillage = True
+        self.make(api)
+        self.run_pending(limit=3)
+        self.assertEqual(api.log, [])
+        self.assertEqual(self.pending[0][0], automation.VILLAGE_RECHECK)
+        api.inVillage = False
+        self.run_pending()
+        self.assertEqual(api.log, [('coin',)] * 2)
+
+    # --- Sparschwein -------------------------------------------------------
+    def test_claims_piggy_bank_once(self):
+        api = VillageFakeApi()
+        api.piggy = [5, 2, 1, 10]
+        api.piggyLag = True  # Server-Quests noch nicht synchron
+        self.make(api)
+        self.run_pending()
+        api.fire()
+        self.run_pending()
+        self.assertEqual(api.log, [('piggy',)])
+        api.piggy[2] = 2  # jetzt synchron
+        self.now[0] += automation.PIGGY_GUARD
+        api.fire()
+        self.run_pending()
+        self.assertEqual(api.log, [('piggy',)])
+
+    def test_piggy_nothing_due(self):
+        api = VillageFakeApi()
+        api.piggy = [5, 1, 1, 10]
+        self.make(api)
+        self.run_pending()
+        api.piggy = [None, None, None, None]
+        api.fire()
+        self.run_pending()
+        self.assertEqual(api.log, [])
+
+    # --- Automat -----------------------------------------------------------
+    def test_uses_all_coins(self):
+        api = VillageFakeApi()
+        api.coins = 3
+        self.make(api)
+        self.run_pending()
+        self.assertEqual(api.log, [('coin',)] * 3)
+
+    def test_gift_machine_open_by_player(self):
+        api = VillageFakeApi()
+        api.coins = 3
+        api.machineFree = False
+        self.make(api)
+        self.run_pending()
+        self.assertEqual(api.log, [])
+
+    # --- Aufwerten & Deko --------------------------------------------------
+    def test_upgrades_lowest_level_first_while_affordable(self):
+        api = VillageFakeApi(balance={'ny_crystal': 250, 'ny_emerald': 100})
+        api.objects['Fir'] = [2, [{}, {}, {'ny_crystal': 200}, {'ny_crystal': 100}]]
+        api.objects['Fair'] = [1, [{}, {'ny_crystal': 100, 'ny_emerald': 100}, {'ny_crystal': 999}]]
+        api.objects['Installation'] = [4, []]
+        self.make(api)
+        self.run_pending()
+        self.assertEqual(api.log, [('upgrade', 'Fair')])
+        self.assertEqual(api.balances, {'ny_crystal': 150, 'ny_emerald': 0})
+        api.balances['ny_crystal'] = 300
+        api.fire()
+        self.run_pending()
+        self.assertEqual(api.log, [('upgrade', 'Fair'), ('upgrade', 'Fir'), ('upgrade', 'Fir')])
+
+    def test_decorates_empty_slots(self):
+        api = VillageFakeApi()
+        api.slots = [(3, {10: 'customization_objects', 11: 'big_boxes'}), (7, {12: 'guest'})]
+        self.make(api)
+        self.run_pending()
+        self.assertEqual(api.log, [('toy', 11, 3), ('toy', 12, 7)])
+
+    def test_order_and_switches(self):
+        api = VillageFakeApi([_Quest('ny_amber', 1)], balance={'ny_amber': 9, 'ny_crystal': 9})
+        api.sackList = [['lvl1', 1, 1]]
+        api.piggy = [1, 1, 0, 5]
+        api.coins = 1
+        api.objects['Fir'] = [0, [{'ny_crystal': 1}]]
+        api.slots = [(1, {5: 'guest'})]
+        cfgmod.g_config.values.update(hangDecorations=False)
+        self.make(api)
+        self.run_pending()
+        self.assertEqual(self.kinds(api), ['sack', 'piggy', 'coin', 'upgrade', 'quest'])
+
+    def test_all_switched_off(self):
+        api = VillageFakeApi([_Quest('ny_amber', 1)], balance={'ny_amber': 9})
+        api.sackList = [['lvl1', 1, 1]]
+        api.coins = 2
+        cfgmod.g_config.values.update(buyQuests=False, openSacks=False)
+        cfgmod.g_config.values.update(enabled=False)
+        self.make(api)
+        self.run_pending()
+        api.fire()
+        self.run_pending()
+        self.assertEqual(api.log, [])
+
+    def test_not_ready(self):
+        api = VillageFakeApi([_Quest('ny_amber', 1)], balance={'ny_amber': 9}, ready=False)
+        api.coins = 2
+        self.make(api)
+        self.run_pending()
+        self.assertEqual(api.log, [])
+
+    def test_rate_limit(self):
+        api = VillageFakeApi()
+        api.coins = 100
+        self.make(api)
+        self.run_pending(limit=automation.RATE_LIMIT + 1)
+        self.assertEqual(len(api.log), automation.RATE_LIMIT)
+        self.run_pending()
+        self.assertEqual(len(api.log), 100)
+
+    def test_find_error_skips_task(self):
+        api = VillageFakeApi()
+        api.coins = 1
+
+        def broken():
+            raise RuntimeError('kaputt')
+        api.sacks = broken
+        self.make(api)
+        self.run_pending()
+        self.assertEqual(api.log, [('coin',)])
 
     def test_detach_unsubscribes(self):
-        api = QuestFakeApi([_Quest('ny_amber', 1)], balance={'ny_amber': 0})
-        buyer = self.make(api)
-        buyer.detach()
+        api = VillageFakeApi()
+        auto = self.make(api)
+        auto.detach()
         self.assertEqual(api.handlers, [])
 
     def test_no_event_package(self):
         def boom():
             raise ImportError('holiday_ops')
-        buyer = quest_buyer.QuestAutoBuyer(apiFactory=boom, callLater=lambda d, f: self.fail('kein Check'))
-        buyer.onLobby()
-        buyer.schedule()
+        auto = automation.VillageAutomation(apiFactory=boom, callLater=lambda d, f: self.fail('kein Check'))
+        auto.onLobby()
+        auto.schedule()
+
+
+class AutomationHelperTests(unittest.TestCase):
+
+    def test_find_sack(self):
+        sacks = [('a', 1, 0), ('b', 1, 2), ('c', 2, 1)]
+        self.assertEqual(automation.findSack(sacks, 0), 'b')
+        self.assertEqual(automation.findSack(sacks, 1), 'c')
+        self.assertIsNone(automation.findSack(sacks, 2))
+        self.assertIsNone(automation.findSack([('a', 1, 0)], 0))
+
+    def test_piggy_pending(self):
+        self.assertTrue(automation.isPiggyRewardPending((3, 2, 1, 9)))
+        self.assertFalse(automation.isPiggyRewardPending((3, 2, 2, 9)))
+        self.assertFalse(automation.isPiggyRewardPending((None, None, None, None)))
+
+    def test_find_upgrade(self):
+        balance = {'a': 10, 'b': 5}.get
+        cands = [('Fir', 3, {'a': 10}), ('Fair', 1, {'a': 1, 'b': 6}), ('Installation', 3, {'b': 5})]
+        self.assertEqual(automation.findUpgrade(cands, lambda c: balance(c, 0)), 'Fir')
+        self.assertIsNone(automation.findUpgrade([('Fir', 0, {})], lambda c: 0))
+
+    def test_pick_decoration_highest_tier_random(self):
+        class Rng(object):
+            def choice(self, seq):
+                self.seen = list(seq)
+                return seq[-1]
+        rng = Rng()
+        slots = [(1, {}), (2, {5: 'customization_objects', 6: 'big_boxes', 7: 'big_boxes', 8: 'xyz'})]
+        self.assertEqual(automation.pickDecoration(slots, rng), (7, 2))
+        self.assertEqual(rng.seen, [6, 7])
+        self.assertIsNone(automation.pickDecoration([], rng))
+
+
+class _Slot(object):
+
+    def __init__(self, id, type, unlockLevelID=0):
+        self.id, self.type, self.unlockLevelID = id, type, unlockLevelID
+
+
+class _Toy(object):
+
+    def __init__(self, count):
+        self.count = count
+
+    def getCount(self):
+        return self.count
+
+
+class VillageApiTests(unittest.TestCase):
+    """Die Spiel-Anbindung fuer Deko-Plaetze und Aufwerten mit Attrappen."""
+
+    @classmethod
+    def setUpClass(cls):
+        _module('holiday_ops_common')
+
+        class CustomizationObjects(object):
+            ALL = ('Fir', 'Fair', 'Installation')
+        _module('holiday_ops_common.ho_constants', INVALID_TOY_ID=-1, TOY_USUAL_TYPES=('ball', 'top'),
+                getObjectByType=lambda t: 'Fir', CustomizationObjects=CustomizationObjects)
+        from holidayopsautocollect import village_api
+        cls.village_api = village_api
+
+    def make(self, levels, slotsData, toys, descrs, config=None):
+        api = object.__new__(self.village_api.VillageApi)
+
+        class Objects(object):
+            def getLevel(self, name):
+                return levels[name]
+
+            def getConfig(self):
+                return config
+
+        class Ho(object):
+            customizationObjects = Objects()
+
+            def getSlotDescrs(self):
+                return descrs
+
+            def getToyDescr(self, toyID):
+                return _Descr(toyID)
+
+        class _Descr(object):
+            def __init__(self, toyID):
+                self.dropSource = 'big_boxes' if toyID == 2 else 'guest'
+
+        class Festivity(object):
+            def getSlotsData(self):
+                return slotsData
+
+            def getToys(self):
+                return toys
+
+        class Items(object):
+            festivity = Festivity()
+
+        class Cache(object):
+            items = Items()
+        api.ho, api.itemsCache = Ho(), Cache()
+        return api
+
+    def test_empty_slots(self):
+        descrs = (_Slot(0, 'top'), _Slot(1, 'ball', 3), _Slot(2, 'ball', 2), _Slot(3, 'sack_owner_hat'), None)
+        slotsData = [-1, -1, 7, -1]
+        toys = {0: {1: _Toy(1), 2: _Toy(0)}, 1: {2: _Toy(1)}, 2: {2: _Toy(1)}, 3: {2: _Toy(2)}}
+        api = self.make({'Fir': 2}, slotsData, toys, descrs)
+        self.assertEqual(api.emptySlots(), [(0, {1: 'guest'}), (3, {2: 'big_boxes'})])
+
+    def test_upgrade_candidates(self):
+        class Level(object):
+            def __init__(self, price):
+                self.price = price
+
+            def getLevelPrice(self):
+                return self.price
+
+        class Descr(object):
+            def __init__(self, levels):
+                self.levels = levels
+
+            def getNextLevel(self, level):
+                return Level(self.levels[level + 1]) if level + 1 < len(self.levels) else None
+
+        class Config(object):
+            def getObjectByID(self, name):
+                return {'Fir': Descr([{}, {'ny_crystal': 5}]), 'Fair': Descr([{}])}.get(name)
+        api = self.make({'Fir': 0, 'Fair': 0, 'Installation': 0}, [], {}, (), Config())
+        self.assertEqual(api.upgradeCandidates(), [('Fir', 0, {'ny_crystal': 5})])
 
 
 class TranslationTests(unittest.TestCase):

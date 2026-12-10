@@ -12,6 +12,28 @@ _TEXTS = {
         'collectFriends_tip': u'Holt bei allen besten Freunden die Ressourcen ab, deren Abklingzeit '
                               u'abgelaufen ist, ohne ihre Garage zu öffnen.<br/>'
                               u'Für jeden Freund kommt die normale Meldung des Spiels.',
+        'claimPiggyBank': u'Sparschwein-Belohnung bei Freunden abholen',
+        'claimPiggyBank_tip': u'Das Sammeln bei Freunden füllt das Sparschwein im Freunde-Tab. '
+                              u'Ist eine Belohnung fällig, wird sie automatisch abgeholt, '
+                              u'damit verschwindet auch der rote Punkt am Freunde-Tab.',
+        'rewards_section': u'Ferdinand und Geschenkautomat',
+        'openSacks': u'Ferdinands Beutel öffnen',
+        'openSacks_tip': u'Für jeden erledigten Auftrag von Ferdinand (Redshire-Kater) gibt es einen Beutel. '
+                         u'Liegen Beutel bereit, werden sie automatisch geöffnet, die Belohnung kommt unten rechts.<br/>'
+                         u'Ferdinands Pakete (Echtgeld) werden nie gekauft.',
+        'useGiftMachine': u'Münzen im Geschenkautomaten einsetzen',
+        'useGiftMachine_tip': u'Vorhandene Münzen werden automatisch in den Geschenkautomaten geworfen, '
+                              u'eine nach der anderen. Es werden nie Münzen gekauft.<br/>'
+                              u'Solange du selbst im Dorf bist, wartet der Mod.',
+        'village_section': u'Dorf automatisch ausbauen',
+        'upgradeObjects': u'Baum, Markt und Installation aufwerten',
+        'upgradeObjects_tip': u'Sobald die Ressourcen für die nächste Stufe reichen, wird '
+                              u'Weihnachtsbaum, Weihnachtsmarkt oder Installation aufgewertet '
+                              u'(ohne Bestätigungsdialog, die niedrigste Stufe zuerst).',
+        'hangDecorations': u'Leere Deko-Plätze automatisch füllen',
+        'hangDecorations_tip': u'Hängt in jeden leeren, freigeschalteten Platz eine zufällige Dekoration '
+                               u'der höchsten vorhandenen Stufe (Adventskalender, große Kisten, Steve, '
+                               u'Ferdinand, Aufwerten). Bereits aufgehängte Deko wird nie ersetzt.',
         'quests_section': u'Aufgaben von Steve',
         'buyQuests': u'Automatisch mit Bernstein / Meteoreisen abschließen',
         'buyQuests_tip': u'Sobald genug warmer Bernstein oder Meteoreisen da ist, wird die nächste '
@@ -29,6 +51,28 @@ _TEXTS = {
         'collectFriends_tip': u'Collects the resources of every best friend whose cooldown has ended, '
                               u'without opening their garage.<br/>'
                               u'The game shows its usual notification for each friend.',
+        'claimPiggyBank': u'Claim piggy bank reward from friends',
+        'claimPiggyBank_tip': u'Collecting at friends fills the piggy bank on the Friends tab. '
+                              u'When a reward is due it is claimed automatically, '
+                              u'which also removes the red dot on the Friends tab.',
+        'rewards_section': u'Ferdinand and gift machine',
+        'openSacks': u"Open Ferdinand's sacks",
+        'openSacks_tip': u"Every completed task of Ferdinand (the Redshire cat) gives a sack. "
+                         u'Ready sacks are opened automatically, the reward appears bottom right.<br/>'
+                         u"Ferdinand's bundles (real money) are never bought.",
+        'useGiftMachine': u'Use coins in the gift machine',
+        'useGiftMachine_tip': u'Coins you already have are put into the gift machine automatically, '
+                              u'one by one. Coins are never bought.<br/>'
+                              u'Nothing happens while you are in the village yourself.',
+        'village_section': u'Upgrade the village automatically',
+        'upgradeObjects': u'Upgrade tree, market and installation',
+        'upgradeObjects_tip': u'As soon as you have enough resources for the next level, the '
+                              u'holiday tree, holiday market or installation is upgraded '
+                              u'(no confirmation dialog, lowest level first).',
+        'hangDecorations': u'Fill empty decoration slots automatically',
+        'hangDecorations_tip': u'Places a random decoration of the highest available tier (advent calendar, '
+                               u'big boxes, Steve, Ferdinand, upgrades) into every empty unlocked slot. '
+                               u'Decorations already placed are never replaced.',
         'quests_section': u"Steve's tasks",
         'buyQuests': u'Complete automatically with amber / meteoric iron',
         'buyQuests_tip': u"As soon as you have enough warm amber or meteoric iron, Steve's next task "

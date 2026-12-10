@@ -6,6 +6,11 @@
 #   enabled         Mod an/aus
 #   collectOwn      eigene Ressourcen (Bereich "Ressourcen" im Dorf) abholen
 #   collectFriends  Ressourcen bei den besten Freunden abholen
+#   claimPiggyBank  Sparschwein-Belohnung im Freunde-Tab abholen
+#   openSacks       Ferdinands Beutel oeffnen
+#   useGiftMachine  vorhandene Muenzen in den Geschenkautomaten werfen
+#   upgradeObjects  Baum / Markt / Installation aufwerten
+#   hangDecorations leere Deko-Plaetze automatisch fuellen
 #   buyQuests       Steves Aufgaben automatisch mit Bernstein/Meteoreisen
 #                   abschliessen
 
@@ -22,6 +27,11 @@ DEFAULTS = {
     'enabled': True,
     'collectOwn': True,
     'collectFriends': True,
+    'claimPiggyBank': True,
+    'openSacks': True,
+    'useGiftMachine': True,
+    'upgradeObjects': True,
+    'hangDecorations': True,
     'buyQuests': True,
 }
 
@@ -60,12 +70,13 @@ class Config(object):
 
     @property
     def buyQuests(self):
-        return self.enabled and self.values['buyQuests']
+        return self.isOn('buyQuests')
+
+    def isOn(self, key):
+        return self.enabled and bool(self.values.get(key))
 
     def describe(self):
-        return 'enabled=%s own=%s friends=%s quests=%s' % (
-            self.values['enabled'], self.values['collectOwn'], self.values['collectFriends'],
-            self.values['buyQuests'])
+        return ' '.join('%s=%s' % (key, self.values[key]) for key in sorted(self.values))
 
     def load(self):
         raw = None

@@ -61,24 +61,43 @@ Schutz vor Request-Spam:
   2 min nach Erfolg (bis die Server-Daten synchron sind), 10 min nach Fehler,
 * nie zwei Durchläufe parallel (Rückfall nach 2 min, falls eine Antwort ausbleibt).
 
-## Auto-Kauf von Steves Aufgaben (`quest_buyer.py`)
+## Dorf-Automatik (`automation.py`, Spielzugriffe in `village_api.py`)
 
 Ebenfalls nur Event-Listener. Bei jedem Garagen-Start (`g_playerEvents.onAccountShowGUI`)
-meldet sich der Mod an `currencies.onBalanceUpdated` und
-`ICelebrityController.onCelebCompletedTokensUpdated` an (beim Verlassen der Garage /
-Trennen wieder ab). Bei jeder Änderung, also auch direkt nach dem Auto-Sammeln, prüft er
-nach 1,5 s:
+meldet sich der Mod an `currencies.onBalanceUpdated`, `currencies.onHOCoinsUpdate`,
+`IHolidayOpsController.onDataUpdated`, `sacksHelper.onUpdated` (Beutel-Tokens und
+Quest-Sync) und `ICelebrityController.onCelebCompletedTokensUpdated` an (beim Verlassen
+der Garage / Trennen wieder ab). Nach jeder Änderung prüft er nach 1,5 s die Aufgaben in
+dieser Reihenfolge und führt die erste fällige aus. Danach wartet er 2 s und prüft erneut:
 
-* Event läuft (`IHolidayOpsController.isEnabled()`), Wallet verfügbar
-* nächste Aufgabe = Index `getCompletedGuestQuestsCount(guest)`, laut
-  `GuestsQuestsConfigHelper.isQuestAvailable` freigeschaltet
-* Preis (`getQuestPrice`) in `ny_amber` oder `ny_iron` und Kontostand reicht
+| Option | fällig wenn | Aktion (= Button im Dorf) |
+|---|---|---|
+| `openSacks` | Beutel der aktuellen Ferdinand-Stufe im Inventar (`HOSacksHelper.__getSackToOpen`) | `HOLootBoxOpenProcessor(beutel, 1)`; Belohnungs-Meldung kommt vom Prozessor |
+| `claimPiggyBank` | `getPiggyBankStatus()`: erreichte Stufen > abgeholte | `PiggyBankRewardsProcessor()` (danach 60 s Sperre bis zum Quest-Sync) |
+| `useGiftMachine` | `currencies.getCoinsCount() > 0`, keine Automaten-Animation (`isGiftMachineBusy`) | `ApplyHOCoinProcessor(muenzen)` |
+| `upgradeObjects` | nächste Stufe (`ObjectsConfig.getObjectByID(obj).getNextLevel(level)`) bezahlbar | `BuyObjectLevel(obj)` ohne Dialog, Meldungen wie `HOGladeView.__onLevelUp` |
+| `hangDecorations` | leerer Platz (`slotsData[id] == INVALID_TOY_ID`), freigeschaltet wie `ToyHangValidator`, passende Deko mit `getCount() > 0` | `IHolidayOpsController.hangToy(toy, slot)` |
+| `buyQuests` | nächste Aufgabe von Steve freigeschaltet, Preis in `ny_amber`/`ny_iron` bezahlbar | `buyCelebrityQuest(guest, index)` + `HO_GUEST_QUEST_COMPLETED_MESSAGE` |
 
-Dann ruft er denselben Server-Befehl wie der Kaufen-Button in Steves Aufgaben auf
-(`IFestivityFactory.getProcessor().buyCelebrityQuest(guest, index, cb)`), nur ohne
-Bestätigungsdialog, und zeigt dieselbe Systemnachricht (`HO_GUEST_QUEST_COMPLETED_MESSAGE`).
-Immer nur ein Kauf gleichzeitig; nach einem Erfolg wird nach 2 s die nächste Aufgabe
-geprüft. Lehnt der Server ab, pausiert der Auto-Kauf 2 Minuten.
+Weitere Regeln:
+
+* Nichts passiert, solange man selbst im Feiertagsdorf ist (Lobby-State `HolidayOpsState`
+  betreten), also auch nicht beim Besuch eines Freundesdorfs (`isInFriendHangar`). So gibt
+  es keine Konflikte mit Animationen und offenen Fenstern (Automat, Beutel, Aufwerten). Die
+  Automatik prüft dann alle 5 s, ob man wieder draußen ist. `IGiftMachineController.machineState`
+  taugt dafür nicht, es bleibt nach dem Schließen des Automaten gesetzt.
+* Immer nur eine Server-Anfrage gleichzeitig. Scheitert eine Aktion, pausiert nur
+  diese Option: 2 min, bei jedem weiteren Fehler doppelt so lang (max. 30 min), damit
+  Fehlermeldungen des Spiels nicht dauernd erscheinen. Notbremse: höchstens 20 Aktionen
+  pro Minute.
+* Aufwerten: von den bezahlbaren Objekten das mit der niedrigsten Stufe.
+* Deko: Die Spieldaten (`item_defs/ho27/toys.xml`) kennen keine Stufe, nur die Herkunft
+  (`dropSource`). Als Stufe gilt die Seltenheit: `advent_calendar` > `big_boxes` >
+  `guest` > `sack_owner` > `customization_objects`. Aus der höchsten vorhandenen Stufe
+  wird zufällig gewählt. Belegte Plätze werden nie geändert.
+* Roter Punkt am Freunde-Tab (`HOMainTabsController._updateFriends`): Er steht, solange
+  das Sparschwein eine nicht abgeholte Belohnung hat. Die holt `claimPiggyBank` ab.
+* Nie gekauft wird etwas gegen Gold oder Echtgeld: keine Münzen, keine Ferdinand-Pakete.
 
 ## Verträglichkeit
 
@@ -88,13 +107,15 @@ geprüft. Lehnt der Server ab, pausiert der Auto-Kauf 2 Minuten.
 * Öffnet man währenddessen selbst das Dorf, sieht man denselben Zustand wie nach
   einem Klick auf „Sammeln“ (das Spiel aktualisiert sich über `onClientUpdated`).
 
-## Log-Einträge (`python.log`)
+## Log-Einträge (`game.log` im Spielordner)
 
 ```
 holidayopsautocollect.collector: Auto-Sammeln aktiv (Login / Garage)
 holidayopsautocollect.settings_ui: Einstellungsseite registriert
-holidayopsautocollect: HolidayOpsAutoCollect initialisiert (enabled=True own=True friends=True quests=True)
+holidayopsautocollect: HolidayOpsAutoCollect initialisiert (buyQuests=True claimPiggyBank=True ...)
 holidayopsautocollect.collector: Eigene Ressourcen werden abgeholt
 holidayopsautocollect.collector: Ressourcen bei Freund 123456 werden abgeholt
-holidayopsautocollect.quest_buyer: Auto-Kauf: Aufgabe <Gast> #3 fuer 400 ny_amber
+holidayopsautocollect.automation: Dorf-Automatik: Ferdinands Beutel - oeffnen
+holidayopsautocollect.automation: Dorf-Automatik: Aufwerten - Fir
+holidayopsautocollect.automation: Dorf-Automatik: Steves Aufgabe - guest_A #3 fuer 400 ny_amber
 ```
