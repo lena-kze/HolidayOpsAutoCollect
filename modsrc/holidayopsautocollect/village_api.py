@@ -3,9 +3,15 @@
 # Alle Aktionen benutzen die Prozessoren bzw. Controller-Funktionen, die auch
 # die Buttons im Feiertagsdorf aufrufen - nur ohne Fenster und ohne
 # Bestaetigungsdialog. Die Meldungen unten rechts sind dieselben wie im Spiel.
-# Alle Imports sind lazy: ohne Event-Paket bleibt der Mod still.
+# Alle Imports sind lazy: ohne Event-Paket laeuft nur der Haustier-Teil.
+#
+# Vertraeglichkeit mit "Pet Auto Claim" (gravity.pet_gift_auto_claim): der
+# Mod holt Haustier-Geschenke/Synergie ab und oeffnet Ferdinands Beutel (per
+# Patch von HOSacksHelper.onLobbyInited). Ist er aktiv, ueberlaesst dieser Mod
+# ihm beides komplett, damit nie zwei Anfragen fuer dasselbe laufen.
 
 import logging
+import sys
 
 from adisp import adisp_process
 
@@ -26,25 +32,42 @@ def _pushI18n(result):
 class VillageApi(object):
 
     def __init__(self):
-        from holiday_ops.skeletons.game_control import (IHolidayOpsController, ICelebrityController,
-                                                        IFriendServiceController, IGiftMachineController)
         from skeletons.gui.game_control import IWalletController
         from skeletons.gui.shared import IItemsCache
-        self.ho = _instance(IHolidayOpsController)
-        self.celebrity = _instance(ICelebrityController)
-        self.friends = _instance(IFriendServiceController)
-        self.giftMachine = _instance(IGiftMachineController)
         self.wallet = _instance(IWalletController)
         self.itemsCache = _instance(IItemsCache)
+        self.ho = self.celebrity = self.friends = self.giftMachine = self.pet = None
+        try:
+            from holiday_ops.skeletons.game_control import (IHolidayOpsController, ICelebrityController,
+                                                            IFriendServiceController, IGiftMachineController)
+        except ImportError:
+            pass  # kein Feiertags-Event im Client
+        else:
+            self.ho = _instance(IHolidayOpsController)
+            self.celebrity = _instance(ICelebrityController)
+            self.friends = _instance(IFriendServiceController)
+            self.giftMachine = _instance(IGiftMachineController)
+        try:
+            from skeletons.gui.pet_system import IPetSystemController
+        except ImportError:
+            pass
+        else:
+            self.pet = _instance(IPetSystemController)
+        if self.ho is None and self.pet is None:
+            raise ImportError('weder Feiertags-Event noch Haustiersystem')
         self._events = []
 
     # --- Ereignisse ----------------------------------------------------------
     def subscribe(self, handler):
-        events = [self.ho.currencies.onBalanceUpdated, self.ho.currencies.onHOCoinsUpdate,
-                  self.ho.onDataUpdated, self.celebrity.onCelebCompletedTokensUpdated]
-        sacks = self.ho.sacksHelper
-        if sacks is not None:
-            events.append(sacks.onUpdated)  # Beutel + Quest-Sync (Sparschwein)
+        events = []
+        if self.ho is not None:
+            events += [self.ho.currencies.onBalanceUpdated, self.ho.currencies.onHOCoinsUpdate,
+                       self.ho.onDataUpdated, self.celebrity.onCelebCompletedTokensUpdated]
+            sacks = self.ho.sacksHelper
+            if sacks is not None:
+                events.append(sacks.onUpdated)  # Beutel + Quest-Sync (Sparschwein)
+        if self.pet is not None:
+            events += [self.pet.onUpdateEventData, self.pet.onUpdateSynergy]
         for event in events:
             event += handler
         self._events = events
@@ -59,14 +82,17 @@ class VillageApi(object):
 
     # --- Zustand -------------------------------------------------------------
     def ready(self):
+        return bool(self.wallet.isAvailable and self.itemsCache.isSynced())
+
+    def hoReady(self):
         # nicht waehrend eines Besuchs im Dorf eines Freundes: dann liefert
         # der Event-Controller dessen Daten
-        return bool(self.ho.isEnabled() and self.wallet.isAvailable and self.itemsCache.isSynced()
-                    and not self.friends.isInFriendHangar)
+        return bool(self.ho is not None and self.ho.isEnabled() and not self.friends.isInFriendHangar)
 
-    @staticmethod
-    def villageOpen():
+    def villageOpen(self):
         """True, solange der Spieler selbst im Feiertagsdorf ist."""
+        if self.ho is None:
+            return False
         from gui.Scaleform.lobby_entry import getLobbyStateMachine
         from holiday_ops.gui.impl.lobby.states import HolidayOpsState
         lsm = getLobbyStateMachine()
@@ -75,6 +101,29 @@ class VillageApi(object):
 
     def balance(self, currency):
         return self.ho.currencies.getResourceBalance(currency)
+
+    # --- andere Mods ---------------------------------------------------------
+    @staticmethod
+    def _petAutoClaimModule():
+        for name, module in list(sys.modules.items()):
+            if module is not None and name.endswith('mod_auto_pet_claim'):
+                return module
+        return None
+
+    def sacksHandledElsewhere(self):
+        """True, wenn "Pet Auto Claim" Ferdinands Beutel oeffnet oder das
+        Spiel gerade selbst einen Beutel oeffnet."""
+        module = self._petAutoClaimModule()
+        if module is not None and getattr(module, '_sack_hooks', None) is not None:
+            return True
+        sacksHelper = self.ho.sacksHelper
+        return bool(sacksHelper is not None and getattr(sacksHelper, '_HOSacksHelper__onOpenProcess', False))
+
+    @staticmethod
+    def petHandledElsewhere():
+        """True, wenn "Pet Auto Claim" die Haustier-Geschenke abholt."""
+        from account_helpers.pet_system import PetSystem
+        return bool(getattr(PetSystem, '_pet_auto_claim_patched', False))
 
     # --- Ferdinand: Beutel ---------------------------------------------------
     def sacks(self):
@@ -142,6 +191,68 @@ class VillageApi(object):
         if ok and not (result.auxData or {}).get('bonus'):
             SystemMessages.pushMessage(backport.text(R.strings.system_messages.holidayOps.coin23.apply.server_error()),
                                        type=SystemMessages.SM_TYPE.Error)
+        callback(ok)
+
+    # --- Haustier in der Garage ---------------------------------------------
+    def _petUsable(self):
+        return bool(self.pet is not None and self.pet.isEnabled)
+
+    def petGiftPending(self):
+        from gui.pet_system.requester import INVALID_EVENT_ID
+        return self._petUsable() and self.pet.getActiveEvent() not in (None, 0, INVALID_EVENT_ID)
+
+    def petFirstClickPending(self):
+        from gui.pet_system.requester import INVALID_PET_ID
+        return (self._petUsable() and self.pet.getActivePet() not in (None, INVALID_PET_ID)
+                and self.pet.isFirstClickEnable())
+
+    @adisp_process
+    def claimPetGift(self, callback):
+        """= PetSystemController.__openEvent, nur ohne Fenster: Belohnung als
+        Meldung unten rechts. Fehler meldet der Prozessor selbst."""
+        from gui.pet_system.processor import PetEventOpenProcessor
+        result = yield PetEventOpenProcessor().request()
+        ok = bool(result and result.success)
+        if ok:
+            try:
+                self.__pushPetGift((result.auxData or {}).get('bonus'))
+            except Exception:
+                logger.warning('Haustier: Meldung nicht angezeigt', exc_info=True)
+        callback(ok)
+
+    @staticmethod
+    def __pushPetGift(bonus):
+        from gui import SystemMessages
+        from messenger.formatters.service_channel import QuestAchievesFormatter
+        from holidayopsautocollect.translations import tr
+        text = ''
+        if isinstance(bonus, (list, tuple)):
+            merged = {}
+            for entry in bonus:
+                if isinstance(entry, dict):
+                    merged.update(entry)
+            bonus = merged
+        if isinstance(bonus, dict) and bonus:
+            try:
+                text = QuestAchievesFormatter.formatQuestAchieves(dict(bonus), asBattleFormatter=False,
+                                                                  processCustomizations=True,
+                                                                  processTokens=False) or ''
+            except Exception:
+                logger.warning('Haustier: Belohnung nicht formatierbar', exc_info=True)
+        SystemMessages.pushMessage(text or tr('petGift_text'), type=SystemMessages.SM_TYPE.InformationHeader,
+                                   messageData={'header': tr('petGift_header')})
+
+    @adisp_process
+    def petFirstClick(self, callback):
+        """= PetSystemController.sendFirstClick (Klick aufs Haustier)."""
+        from gui.pet_system.processor import FirstClickSynergyProcessor
+        result = yield FirstClickSynergyProcessor(self.pet.getActivePet()).request()
+        ok = bool(result and result.success)
+        if ok:
+            try:
+                self.pet.petProxy.firstClick()  # Animation wie beim Klicken
+            except Exception:
+                pass
         callback(ok)
 
     # --- Baum / Markt / Installation aufwerten -------------------------------

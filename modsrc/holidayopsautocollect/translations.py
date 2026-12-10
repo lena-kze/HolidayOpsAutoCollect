@@ -20,7 +20,9 @@ _TEXTS = {
         'openSacks': u'Ferdinands Beutel öffnen',
         'openSacks_tip': u'Für jeden erledigten Auftrag von Ferdinand (Redshire-Kater) gibt es einen Beutel. '
                          u'Liegen Beutel bereit, werden sie automatisch geöffnet, die Belohnung kommt unten rechts.<br/>'
-                         u'Ferdinands Pakete (Echtgeld) werden nie gekauft.',
+                         u'Ferdinands Pakete (Echtgeld) werden nie gekauft.<br/>'
+                         u'Ist der Mod „Pet Auto Claim“ installiert, öffnet der die Beutel; dann hält sich '
+                         u'dieser Mod raus.',
         'useGiftMachine': u'Münzen im Geschenkautomaten einsetzen',
         'useGiftMachine_tip': u'Vorhandene Münzen werden automatisch in den Geschenkautomaten geworfen, '
                               u'eine nach der anderen. Es werden nie Münzen gekauft.<br/>'
@@ -40,6 +42,15 @@ _TEXTS = {
                          u'Aufgabe von Steve automatisch abgeschlossen (ohne Bestätigungsdialog). '
                          u'Jede Aufgabe erhöht die wirtschaftlichen Boni, z.B. Credits.<br/>'
                          u'Aufgaben, die Bergkristall oder reinen Smaragd kosten, werden nie automatisch gekauft.',
+        'pet_section': u'Haustier in der Garage',
+        'claimPetGifts': u'Geschenk und täglichen Synergie-Klick abholen',
+        'claimPetGifts_tip': u'Holt das Geschenk deines Haustiers ab, sobald es bereitliegt (ohne Fenster, '
+                             u'die Belohnung kommt unten rechts), und macht den täglichen Klick für Synergie. '
+                             u'Funktioniert das ganze Jahr.<br/>'
+                             u'Ist der Mod „Pet Auto Claim“ installiert, übernimmt der das; dann hält sich '
+                             u'dieser Mod raus.',
+        'petGift_header': u'Haustiergeschenk abgeholt',
+        'petGift_text': u'Das Geschenk deines Haustiers wurde abgeholt.',
     },
     'en': {
         'section': u'Collect resources automatically (login / garage)',
@@ -59,7 +70,9 @@ _TEXTS = {
         'openSacks': u"Open Ferdinand's sacks",
         'openSacks_tip': u"Every completed task of Ferdinand (the Redshire cat) gives a sack. "
                          u'Ready sacks are opened automatically, the reward appears bottom right.<br/>'
-                         u"Ferdinand's bundles (real money) are never bought.",
+                         u"Ferdinand's bundles (real money) are never bought.<br/>"
+                         u'If the mod "Pet Auto Claim" is installed, it opens the sacks and this mod '
+                         u'stays out of it.',
         'useGiftMachine': u'Use coins in the gift machine',
         'useGiftMachine_tip': u'Coins you already have are put into the gift machine automatically, '
                               u'one by one. Coins are never bought.<br/>'
@@ -79,6 +92,14 @@ _TEXTS = {
                          u'is completed automatically (no confirmation dialog). '
                          u'Every task raises the economic bonuses, e.g. credits.<br/>'
                          u'Tasks that cost rock crystal or pure emerald are never bought automatically.',
+        'pet_section': u'Pet in the garage',
+        'claimPetGifts': u'Claim gift and daily synergy click',
+        'claimPetGifts_tip': u"Claims your pet's gift as soon as it is ready (no window, the reward "
+                             u'appears bottom right) and does the daily synergy click. Works all year.<br/>'
+                             u'If the mod "Pet Auto Claim" is installed, it does this and this mod '
+                             u'stays out of it.',
+        'petGift_header': u'Pet gift claimed',
+        'petGift_text': u"Your pet's gift has been claimed.",
     },
 }
 

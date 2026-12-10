@@ -20,6 +20,12 @@ Dazu erledigt er auf Wunsch die übrigen Klicks im Dorf (jeweils einzeln abschal
 * **Steves Aufgaben** abschließen, sobald genug warmer Bernstein bzw. Meteoreisen
   da ist. Jede Aufgabe erhöht die wirtschaftlichen Boni (u. a. Credits). Aufgaben,
   die Bergkristall oder reinen Smaragd kosten, kauft der Mod nie.
+* **Haustier in der Garage** (ganzjährig, auch ohne Event): Geschenk abholen und
+  täglichen Synergie-Klick machen
+
+Ist der Mod **Pet Auto Claim** (`gravity.pet_gift_auto_claim`) installiert, macht
+der Haustier-Geschenke, Synergie und Ferdinands Beutel. Dieser Mod erkennt das und
+hält sich bei diesen Punkten komplett raus, damit nie zwei Mods dasselbe abholen.
 
 Geprüft wird beim **Login**, bei **jeder Rückkehr in die Garage** und per Timer
 zum nächsten Abklingzeit-Ende (z. B. **Tageswechsel**, während du in der Garage
@@ -31,7 +37,7 @@ bist). Es kommen die normalen Meldungen des Spiels unten rechts
   die auch die Buttons im Feiertagsdorf benutzen
 * verträgt sich mit HolidayOpsFastTransitions, DistanceMarker-Plus,
   AltMinimapVehiclenames und allen anderen Mods, weil er nichts im Spiel verändert
-* ohne Event (kein `holiday_ops`-Paket) bleibt er still
+* ohne Event (kein `holiday_ops`-Paket) holt er nur noch das Haustier-Geschenk ab
 * einstellbar über den Mod-Konfigurator (izeberg ModsSettingsAPI, optional) oder per `config.json`
 
 ### Einstellungen
@@ -50,13 +56,15 @@ bist). Es kommen die normalen Meldungen des Spiels unten rechts
 * **Steves Aufgaben automatisch mit Bernstein / Meteoreisen abschließen** (Standard: an):
   kauft immer die nächste freigeschaltete Aufgabe ohne Bestätigungsdialog, danach kommt
   die normale Systemnachricht des Spiels
+* **Haustier: Geschenk und täglichen Synergie-Klick abholen** (Standard: an), nur aktiv,
+  wenn Pet Auto Claim nicht installiert ist
 
 Solange du selbst im Feiertagsdorf bist, wartet die Dorf-Automatik und legt los, sobald
 du wieder in der Garage bist. So kommt sie dir nicht in die Quere. Das Ressourcen-Sammeln
 läuft trotzdem.
 
 Reihenfolge, wenn mehreres gleichzeitig ansteht: Beutel → Sparschwein → Automat →
-Aufwerten → Deko → Steves Aufgaben. Aufwerten kommt also vor Steves Aufgaben, falls
+Aufwerten → Deko → Steves Aufgaben → Haustier. Aufwerten kommt also vor Steves Aufgaben, falls
 beide dieselbe Ressource brauchen.
 
 Config-Datei: `[WoT]/mods/configs/HolidayOpsAutoCollect/config.json`
@@ -64,6 +72,7 @@ Config-Datei: `[WoT]/mods/configs/HolidayOpsAutoCollect/config.json`
 ```json
 {
     "buyQuests": true,
+    "claimPetGifts": true,
     "claimPiggyBank": true,
     "collectFriends": true,
     "collectOwn": true,

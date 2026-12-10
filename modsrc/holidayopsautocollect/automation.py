@@ -15,6 +15,12 @@
 #                   (nie etwas Aufgehaengtes ersetzen) = NyToysList.__hangToy
 #   buyQuests       Steves naechste Aufgabe mit warmem Bernstein / Meteoreisen
 #                   abschliessen = ChallengeGuest.__buyCelebrityQuest
+#   claimPetGifts   Haustier in der Garage (ganzjaehrig): Geschenk abholen und
+#                   taeglichen Synergie-Klick = PetSystemController.__openEvent
+#                   / sendFirstClick
+#
+# Ist der Mod "Pet Auto Claim" aktiv, macht der die Beutel und das Haustier;
+# dann ueberspringt diese Automatik beides (siehe village_api).
 #
 # Immer nur eine Server-Anfrage gleichzeitig, danach kurze Pause und neue
 # Pruefung. Ausloeser: Garage angezeigt und Aenderungen an Ressourcen,
@@ -38,12 +44,22 @@ PAUSE_AFTER_ERROR = 120.0    # erste Pause nach einem Fehler, verdoppelt sich je
 MAX_ERROR_PAUSE = 1800.0
 VILLAGE_RECHECK = 5.0
 PIGGY_GUARD = 60.0           # s, bis die Server-Quests nach dem Abholen synchron sind
+PET_GUARD = 30.0             # s, bis die Haustier-Daten nach dem Abholen synchron sind
 RATE_WINDOW = 60.0
 RATE_LIMIT = 20              # max. Aktionen pro Minute (Notbremse, bremst nur lange Serien)
 RATE_PAUSE = 30.0
 
 # Herkunft der Dekoration = ihre Stufe im Spiel (seltenste zuerst)
 DECORATION_TIERS = ('advent_calendar', 'big_boxes', 'guest', 'sack_owner', 'customization_objects')
+
+
+_loggedOnce = set()
+
+
+def _logOnce(key, message):
+    if key not in _loggedOnce:
+        _loggedOnce.add(key)
+        logger.info(message)
 
 
 def _getConfig():
@@ -122,6 +138,7 @@ class _Task(object):
     name = ''
     configKey = ''
     guard = 0.0
+    needsHO = True   # nur waehrend des Feiertags-Events
 
     def find(self, api):
         raise NotImplementedError
@@ -138,6 +155,9 @@ class OpenSacksTask(_Task):
     configKey = 'openSacks'
 
     def find(self, api):
+        if api.sacksHandledElsewhere():
+            _logOnce('sacks', 'Dorf-Automatik: Ferdinands Beutel oeffnet ein anderer Mod (Pet Auto Claim) oder das Spiel')
+            return None
         return findSack(api.sacks(), api.sackOwnerLevel())
 
     def perform(self, api, target, done):
@@ -228,7 +248,34 @@ class QuestTask(_Task):
         return '%s #%s fuer %s %s' % (target[0], target[1] + 1, target[3], target[2])
 
 
-TASKS = (OpenSacksTask(), PiggyBankTask(), GiftMachineTask(), UpgradeTask(), DecorationTask(), QuestTask())
+class PetTask(_Task):
+    name = 'Haustier'
+    configKey = 'claimPetGifts'
+    guard = PET_GUARD
+    needsHO = False
+
+    def find(self, api):
+        if api.petHandledElsewhere():
+            _logOnce('pet', 'Dorf-Automatik: Haustier uebernimmt Pet Auto Claim')
+            return None
+        if api.petGiftPending():
+            return 'gift'
+        if api.petFirstClickPending():
+            return 'click'
+        return None
+
+    def perform(self, api, target, done):
+        if target == 'gift':
+            api.claimPetGift(done)
+        else:
+            api.petFirstClick(done)
+
+    def describe(self, target):
+        return 'Geschenk abholen' if target == 'gift' else 'Synergie-Klick'
+
+
+TASKS = (OpenSacksTask(), PiggyBankTask(), GiftMachineTask(), UpgradeTask(), DecorationTask(), QuestTask(),
+         PetTask())
 
 
 # --- Ablaufsteuerung --------------------------------------------------------
@@ -293,7 +340,7 @@ class VillageAutomation(object):
             self._api = self._apiFactory()
             self._api.subscribe(self.schedule)
         except ImportError:
-            self._api = None  # kein Feiertags-Event im Client
+            self._api = None  # weder Feiertags-Event noch Haustier im Client
             return
         except Exception:
             self._api = None
@@ -346,11 +393,14 @@ class VillageAutomation(object):
             if api.villageOpen():
                 self.schedule(delay=VILLAGE_RECHECK)
                 return
+            hoReady = api.hoReady()
         except Exception:
             logger.error('Dorf-Automatik: Zustand nicht pruefbar', exc_info=True)
             return
         for task in self._tasks:
             if not config.isOn(task.configKey) or now < self._pausedUntil.get(task.name, 0):
+                continue
+            if task.needsHO and not hoReady:
                 continue
             try:
                 target = task.find(api)

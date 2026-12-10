@@ -78,6 +78,10 @@ dieser Reihenfolge und führt die erste fällige aus. Danach wartet er 2 s und p
 | `upgradeObjects` | nächste Stufe (`ObjectsConfig.getObjectByID(obj).getNextLevel(level)`) bezahlbar | `BuyObjectLevel(obj)` ohne Dialog, Meldungen wie `HOGladeView.__onLevelUp` |
 | `hangDecorations` | leerer Platz (`slotsData[id] == INVALID_TOY_ID`), freigeschaltet wie `ToyHangValidator`, passende Deko mit `getCount() > 0` | `IHolidayOpsController.hangToy(toy, slot)` |
 | `buyQuests` | nächste Aufgabe von Steve freigeschaltet, Preis in `ny_amber`/`ny_iron` bezahlbar | `buyCelebrityQuest(guest, index)` + `HO_GUEST_QUEST_COMPLETED_MESSAGE` |
+| `claimPetGifts` | `IPetSystemController.getActiveEvent()` gültig bzw. `isFirstClickEnable()` | `PetEventOpenProcessor()` ohne Fenster, Belohnung als Meldung (danach 30 s Sperre); `FirstClickSynergyProcessor(aktivesHaustier)` wie `sendFirstClick` |
+
+Das Haustier gibt es ganzjährig: diese Option braucht kein Feiertags-Event, alle anderen
+schon. Zusätzliche Auslöser: `IPetSystemController.onUpdateEventData` / `onUpdateSynergy`.
 
 Weitere Regeln:
 
@@ -101,6 +105,13 @@ Weitere Regeln:
 
 ## Verträglichkeit
 
+* **Pet Auto Claim** (`gravity.pet_gift_auto_claim`, dekompiliert v2.0.7) patcht
+  `PetSystem.synchronize` (Geschenk + Synergie-Klick aller Haustiere) und
+  `HOSacksHelper.onLobbyInited`/`clear` (öffnet Ferdinands Beutel über `onOpenBox`).
+  Erkennung: `PetSystem._pet_auto_claim_patched` bzw. `_sack_hooks` im Modul
+  `mod_auto_pet_claim`. Ist er aktiv, überspringt dieser Mod `claimPetGifts` und
+  `openSacks` vollständig. Zusätzlich wird nie ein Beutel geöffnet, solange
+  `HOSacksHelper.__onOpenProcess` gesetzt ist (Spiel oder anderer Mod öffnet gerade).
 * Paketname `holidayopsautocollect`, keine gemeinsamen Module mit anderen Mods.
 * HolidayOpsFastTransitions patcht nur das Garagen-Kamerasystem und die Dorf-Ansicht,
   dieser Mod berührt keine Kamera- oder UI-Klassen.

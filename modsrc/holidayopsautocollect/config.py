@@ -13,6 +13,8 @@
 #   hangDecorations leere Deko-Plaetze automatisch fuellen
 #   buyQuests       Steves Aufgaben automatisch mit Bernstein/Meteoreisen
 #                   abschliessen
+#   claimPetGifts   Haustier in der Garage: Geschenk + Synergie-Klick
+#                   (nur, wenn "Pet Auto Claim" nicht installiert ist)
 
 import json
 import logging
@@ -33,6 +35,7 @@ DEFAULTS = {
     'upgradeObjects': True,
     'hangDecorations': True,
     'buyQuests': True,
+    'claimPetGifts': True,
 }
 
 

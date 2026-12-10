@@ -713,6 +713,11 @@ class VillageFakeApi(object):
         self.objects = OrderedDict()  # name -> [level, [preis je naechste Stufe]]
         self.slots = []             # [(slotID, {toyID: dropSource})]
         self.inVillage = False
+        self.hoOn = True
+        self.sacksElsewhere = False
+        self.petElsewhere = False
+        self.petGift = False
+        self.petClick = False
 
     def subscribe(self, handler):
         self.handlers.append(handler)
@@ -729,6 +734,32 @@ class VillageFakeApi(object):
 
     def villageOpen(self):
         return self.inVillage
+
+    def hoReady(self):
+        return self.hoOn
+
+    def sacksHandledElsewhere(self):
+        return self.sacksElsewhere
+
+    def petHandledElsewhere(self):
+        return self.petElsewhere
+
+    # Haustier
+    def petGiftPending(self):
+        return self.petGift
+
+    def petFirstClickPending(self):
+        return self.petClick
+
+    def claimPetGift(self, callback):
+        self.log.append(('petGift',))
+        self.petGift = False
+        callback(True)
+
+    def petFirstClick(self, callback):
+        self.log.append(('petClick',))
+        self.petClick = False
+        callback(True)
 
     def balance(self, currency):
         return self.balances.get(currency, 0)
@@ -934,6 +965,50 @@ class AutomationTests(unittest.TestCase):
         api.fire()
         self.run_pending()
         self.assertEqual(len(api.log), 4)
+
+    def test_sacks_left_to_pet_auto_claim(self):
+        api = VillageFakeApi()
+        api.sackList = [['lvl1', 1, 2]]
+        api.sacksElsewhere = True
+        self.make(api)
+        self.run_pending()
+        self.assertEqual(api.log, [])
+
+    def test_pet_gift_then_synergy_click(self):
+        api = VillageFakeApi()
+        api.petGift = api.petClick = True
+        self.make(api)
+        self.run_pending()
+        self.assertEqual(api.log, [('petGift',)])
+        self.now[0] += automation.PET_GUARD
+        api.fire()
+        self.run_pending()
+        self.assertEqual(api.log, [('petGift',), ('petClick',)])
+
+    def test_pet_left_to_pet_auto_claim(self):
+        api = VillageFakeApi()
+        api.petGift = api.petClick = True
+        api.petElsewhere = True
+        self.make(api)
+        self.run_pending()
+        self.assertEqual(api.log, [])
+
+    def test_pet_runs_without_holiday_event(self):
+        api = VillageFakeApi()
+        api.hoOn = False
+        api.coins = 1
+        api.petGift = True
+        self.make(api)
+        self.run_pending()
+        self.assertEqual(api.log, [('petGift',)])
+
+    def test_pet_option_off(self):
+        api = VillageFakeApi()
+        api.petGift = True
+        cfgmod.g_config.values['claimPetGifts'] = False
+        self.make(api)
+        self.run_pending()
+        self.assertEqual(api.log, [])
 
     def test_waits_while_player_in_village(self):
         api = VillageFakeApi()

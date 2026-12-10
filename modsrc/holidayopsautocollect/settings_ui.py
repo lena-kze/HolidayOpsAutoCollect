@@ -12,7 +12,7 @@ from holidayopsautocollect.translations import tr
 logger = logging.getLogger(__name__)
 
 _KEYS = ('enabled', 'collectOwn', 'collectFriends', 'claimPiggyBank', 'openSacks', 'useGiftMachine',
-         'upgradeObjects', 'hangDecorations', 'buyQuests')
+         'upgradeObjects', 'hangDecorations', 'buyQuests', 'claimPetGifts')
 
 _syncing = [False]
 
@@ -54,6 +54,8 @@ def buildTemplate(values):
             _checkbox('hangDecorations', msa),
             {'type': 'Label', 'text': tr('quests_section')},
             _checkbox('buyQuests', msa),
+            {'type': 'Label', 'text': tr('pet_section')},
+            _checkbox('claimPetGifts', msa),
         ],
     }
 
