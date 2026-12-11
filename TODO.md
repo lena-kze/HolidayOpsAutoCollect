@@ -25,8 +25,8 @@ Zu klären:
 
 ### ~~Geschenkautomat: Münzen werden nicht eingelöst~~ (gemeldet 2026-12-10, v1.2.0; behoben in 1.2.1)
 
-**Noch offen: Live-Test mit Münzen.** Sobald Lena wieder Münzen hat, im game.log prüfen,
-ob kurz nach dem Login `Dorf-Automatik: Geschenkautomat - Muenze einwerfen` kommt.
+**Live getestet am 2026-12-11:** Die Münzen wurden direkt nach dem Login eingeworfen
+(game.log 18:34:00, Lena bestätigt).
 
 Ursachen, gefunden in 1.2.1:
 
