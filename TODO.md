@@ -1,5 +1,28 @@
 ## To-do
 
+### Rote Benachrichtigungspunkte einzeln abschaltbar (Wunsch 2026-12-11)
+
+Lena wünscht sich im Mod-Konfigurator 3 eigene Schalter, die jeweils einen roten Punkt
+im Feiertagsdorf ausblenden:
+
+1. **Freunde-Tab:** Der Punkt erscheint, solange das Sparschwein eine nicht abgeholte
+   Belohnung hat (`HOMainTabsController._updateFriends`). Die Option „Sparschwein-Belohnung
+   abholen“ entfernt ihn schon indirekt.
+2. **Steves Aufträge:** Woher der Punkt kommt, muss noch gesucht werden (Tab
+   Herausforderungen / Gast A).
+3. **Neue Dekorationen im Dorf:** Erscheint, wenn man neue Deko bekommt. Die Quelle muss
+   noch gesucht werden (vermutlich Zähler für „neue Spielzeuge“).
+
+Zu klären:
+
+- Die Punkte lassen sich nur ausblenden, wenn der Mod in die Tab-/Zähler-Logik des Spiels
+  eingreift. Das widerspricht dem bisherigen Grundsatz „kein Method-Patching“. Prüfen, ob
+  es eine saubere Alternative gibt, z. B. den „gesehen“-Status setzen, wie es das Spiel
+  beim Öffnen des Tabs selbst tut. Sonst einen möglichst kleinen Eingriff wählen, der nur
+  aktiv ist, wenn der jeweilige Schalter an ist.
+- Prüfen, ob der Punkt auch in der Garage am Feiertagsdorf-Eingang erscheint, und den
+  dann mit abschalten.
+
 ### ~~Geschenkautomat: Münzen werden nicht eingelöst~~ (gemeldet 2026-12-10, v1.2.0; behoben in 1.2.1)
 
 **Noch offen: Live-Test mit Münzen.** Sobald Lena wieder Münzen hat, im game.log prüfen,
