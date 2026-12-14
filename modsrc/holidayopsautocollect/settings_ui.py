@@ -12,7 +12,8 @@ from holidayopsautocollect.translations import tr
 logger = logging.getLogger(__name__)
 
 _KEYS = ('enabled', 'collectOwn', 'collectFriends', 'claimPiggyBank', 'openSacks', 'useGiftMachine',
-         'upgradeObjects', 'hangDecorations', 'buyQuests', 'claimPetGifts')
+         'upgradeObjects', 'hangDecorations', 'buyQuests', 'claimPetGifts',
+         'hideAllDots', 'hideFriendsDot', 'hideChallengeDot', 'hideDecorationDot')
 
 _syncing = [False]
 
@@ -47,6 +48,11 @@ def buildTemplate(values):
             {'type': 'Label', 'text': tr('rewards_section')},
             _checkbox('openSacks', msa),
             _checkbox('useGiftMachine', msa),
+            {'type': 'Label', 'text': tr('dots_section')},
+            _checkbox('hideAllDots', msa),
+            _checkbox('hideFriendsDot', msa),
+            _checkbox('hideChallengeDot', msa),
+            _checkbox('hideDecorationDot', msa),
         ],
         'column2': [
             {'type': 'Label', 'text': tr('village_section')},
@@ -67,6 +73,8 @@ def onModSettingsChanged(linkage, newSettings):
         g_config.update(fromMsaSettings(newSettings))
         from holidayopsautocollect.automation import g_automation
         g_automation.schedule()
+        from holidayopsautocollect.red_dots import g_redDots
+        g_redDots.sync()
     except Exception:
         logger.error('Einstellungen aus dem Menue nicht uebernommen', exc_info=True)
 

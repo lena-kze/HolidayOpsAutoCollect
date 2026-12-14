@@ -32,11 +32,12 @@ zum nächsten Abklingzeit-Ende (z. B. **Tageswechsel**, während du in der Garag
 bist). Es kommen die normalen Meldungen des Spiels unten rechts
 („Ressourcen gesammelt“ bzw. „Ressourcen bei *Freund* gesammelt“).
 
-* reiner Python-Mod, **keine ersetzten Spielressourcen und kein Method-Patching**:
-  der Mod hört nur auf `g_playerEvents` und ruft dieselben Funktionen auf,
-  die auch die Buttons im Feiertagsdorf benutzen
+* reiner Python-Mod, **keine ersetzten Spielressourcen**: der Mod hört nur auf
+  `g_playerEvents` und ruft dieselben Funktionen auf, die auch die Buttons im
+  Feiertagsdorf benutzen. Einzige Ausnahme sind die Schalter für die roten Punkte:
+  Nur solange einer an ist, tauscht der Mod die Funktionen aus, die diese Punkte setzen.
 * verträgt sich mit HolidayOpsFastTransitions, DistanceMarker-Plus,
-  AltMinimapVehiclenames und allen anderen Mods, weil er nichts im Spiel verändert
+  AltMinimapVehiclenames und allen anderen Mods
 * ohne Event (kein `holiday_ops`-Paket) holt er nur noch das Haustier-Geschenk ab
 * einstellbar über den Mod-Konfigurator (izeberg ModsSettingsAPI, optional) oder per `config.json`
 
@@ -58,6 +59,17 @@ bist). Es kommen die normalen Meldungen des Spiels unten rechts
   die normale Systemnachricht des Spiels
 * **Haustier: Geschenk und täglichen Synergie-Klick abholen** (Standard: an), nur aktiv,
   wenn Pet Auto Claim nicht installiert ist
+* **Rote Punkte im Feiertagsdorf ausblenden** (Standard: alle aus). Nur die Anzeige:
+  Am Status im Spiel ändert sich nichts. Schaltest du einen Schalter wieder aus, ist der
+  Punkt zurück, falls dort noch etwas ansteht.
+  * **Alle:** blendet alle drei aus, egal wie die einzelnen Schalter stehen
+  * **Freunde:** Punkt am Tab „Freunde“
+  * **Herausforderungen (Steve, Ferdinand):** Punkte am Tab „Herausforderungen“ und an
+    den Seiten für Steves Aufträge und Ferdinand
+  * **Neue Dekorationen:** Punkte am Tab „Dorf“ und an Baum, Markt und Installation.
+    Die Markierung an der einzelnen Deko bleibt.
+
+  Eine Änderung wirkt beim nächsten Öffnen des Dorfs.
 
 Solange du selbst im Feiertagsdorf bist, wartet die Dorf-Automatik und legt los, sobald
 du wieder in der Garage bist. So kommt sie dir nicht in die Quere. Das Ressourcen-Sammeln
@@ -78,6 +90,10 @@ Config-Datei: `[WoT]/mods/configs/HolidayOpsAutoCollect/config.json`
     "collectOwn": true,
     "enabled": true,
     "hangDecorations": true,
+    "hideAllDots": false,
+    "hideChallengeDot": false,
+    "hideDecorationDot": false,
+    "hideFriendsDot": false,
     "openSacks": true,
     "upgradeObjects": true,
     "useGiftMachine": true

@@ -1,11 +1,12 @@
 # HolidayOpsAutoCollect - sammelt die Feiertagsressourcen automatisch ein und
 # erledigt auf Wunsch die uebrigen Klicks im Dorf: Ferdinands Beutel,
-# Sparschwein, Geschenkautomat, Aufwerten, Deko, Steves Aufgaben.
+# Sparschwein, Geschenkautomat, Aufwerten, Deko, Steves Aufgaben, Haustier.
 #
-# Ansatz: kein Method-Patching. Der Mod hoert nur auf g_playerEvents
-# (Garage angezeigt / Schlacht / Verbindung getrennt) und ruft danach
-# dieselben Spiel-Funktionen auf, die auch die Buttons im Feiertagsdorf
-# benutzen. Siehe docs/TECHNIK.md.
+# Ansatz: Der Mod hoert nur auf g_playerEvents (Garage angezeigt / Schlacht /
+# Verbindung getrennt) und ruft danach dieselben Spiel-Funktionen auf, die
+# auch die Buttons im Feiertagsdorf benutzen. Einzige Ausnahme: die Schalter
+# fuer die roten Punkte (red_dots.py) tauschen, nur solange einer an ist,
+# acht Tab-Update-Funktionen gegen eine Huelle. Siehe docs/TECHNIK.md.
 
 import logging
 
@@ -29,6 +30,7 @@ class HolidayOpsAutoCollectMod(object):
             from holidayopsautocollect.collector import g_collector
             g_collector.start()
             self.__startAutomation()
+            self.__syncRedDots()
             self.__registerSettingsSafely()
             self.__inited = True
             logger.info('%s initialisiert (%s)', MOD_NAME, g_config.describe())
@@ -41,6 +43,8 @@ class HolidayOpsAutoCollectMod(object):
             g_collector.stop()
             from holidayopsautocollect.automation import g_automation
             g_automation.stop()
+            from holidayopsautocollect.red_dots import g_redDots
+            g_redDots.uninstall()
         except Exception:
             logger.error('%s: Fehler beim Beenden', MOD_NAME, exc_info=True)
         self.__inited = False
@@ -53,6 +57,14 @@ class HolidayOpsAutoCollectMod(object):
             g_automation.start()
         except Exception:
             logger.error('%s: Dorf-Automatik nicht gestartet', MOD_NAME, exc_info=True)
+
+    @staticmethod
+    def __syncRedDots():
+        try:
+            from holidayopsautocollect.red_dots import g_redDots
+            g_redDots.sync()
+        except Exception:
+            logger.error('%s: Schalter fuer rote Punkte nicht aktiv', MOD_NAME, exc_info=True)
 
     @staticmethod
     def __registerSettingsSafely():

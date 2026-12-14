@@ -1,7 +1,7 @@
 <root>
    <id>com.github.lena.holidayopsautocollect</id>
-   <version>1.2.1</version>
+   <version>1.3.0</version>
    <name>HolidayOpsAutoCollect</name>
-   <description>Sammelt beim Login und beim Betreten der Garage automatisch die Feiertagsressourcen ein (eigene und die der besten Freunde), ohne das Feiertagsdorf zu oeffnen. Erledigt auf Wunsch auch: Sparschwein-Belohnung, Ferdinands Beutel, Muenzen im Geschenkautomaten, Aufwerten von Baum/Markt/Installation, leere Deko-Plaetze fuellen Steves Aufgaben mit Bernstein/Meteoreisen sowie Geschenk und Synergie-Klick des Haustiers (haelt sich raus, wenn Pet Auto Claim installiert ist). Alles einzeln einstellbar per Mod-Konfigurator.</description>
+   <description>Sammelt beim Login und beim Betreten der Garage automatisch die Feiertagsressourcen ein (eigene und die der besten Freunde), ohne das Feiertagsdorf zu oeffnen. Erledigt auf Wunsch auch: Sparschwein-Belohnung, Ferdinands Beutel, Muenzen im Geschenkautomaten, Aufwerten von Baum/Markt/Installation, leere Deko-Plaetze fuellen Steves Aufgaben mit Bernstein/Meteoreisen sowie Geschenk und Synergie-Klick des Haustiers (haelt sich raus, wenn Pet Auto Claim installiert ist). Optional: rote Punkte im Dorf (Freunde, Herausforderungen, neue Deko) ausblenden. Alles einzeln einstellbar per Mod-Konfigurator.</description>
    <author>Lena_Kze</author>
 </root>

@@ -31,7 +31,7 @@ Stand: Client 2.4.2.1 (#1011), Feiertags-Ops 2027 (`res/packages/holiday_ops.pkg
 
 ## Was der Mod macht
 
-Kein Method-Patching, keine ersetzten Dateien. Nur Event-Abos:
+Keine ersetzten Dateien. Nur Event-Abos (Ausnahme: rote Punkte, siehe unten):
 
 | Event | Aktion |
 |---|---|
@@ -113,6 +113,31 @@ Weitere Regeln:
 * Roter Punkt am Freunde-Tab (`HOMainTabsController._updateFriends`): Er steht, solange
   das Sparschwein eine nicht abgeholte Belohnung hat. Die holt `claimPiggyBank` ab.
 * Nie gekauft wird etwas gegen Gold oder Echtgeld: keine Münzen, keine Ferdinand-Pakete.
+
+## Rote Punkte ausblenden (`red_dots.py`)
+
+Die Punkte an den Tabs des Feiertagsdorfs setzt `holiday_ops/gui/impl/tabs_controller.py`.
+Jede Tab-Leiste hat einen `TabsController`, dessen mit `@tabUpdateFunc(tab)` markierte
+Funktionen `viewModel.setUnseenCount(...)` aufrufen. `TabsController.__init__`
+(`gui/impl/common/tabs_controller.py`) sammelt sie per `inspect.getmembers(Klasse)` ein,
+und zwar bei jedem Öffnen des Dorfs (`HOMenuComponent`, `HOSidebarComponent`).
+
+`hideAllDots` blendet alle drei Bereiche aus, egal wie die einzelnen Schalter stehen.
+
+| Schalter | ersetzte Funktionen | Bedingung im Spiel |
+|---|---|---|
+| `hideFriendsDot` | `HOMainTabsController._updateFriends` | Sparschwein-Belohnung offen, oder keine Freunde (Erinnerung alle paar Tage) |
+| `hideChallengeDot` | `HOMainTabsController._updateChallenge`, `ChallengeTabsController._updateTournament` / `_updateSackOwner` | `hasCelebrityBubble()`: ungesehene Aufträge, Rabatt nicht genutzt, Ferdinand-Seite nicht besucht oder Beutel vorhanden |
+| `hideDecorationDot` | `HOMainTabsController._updateGlade`, `GladeTabsController._updateFir` / `_updateFair` / `_updateInstallation` | `checkForNewToys…()`: Deko mit `getUnseenCount() > 0` in einem freigeschalteten Platz |
+
+Der einzige Eingriff ins Spiel: Ist mindestens ein Schalter an, ersetzt der Mod diese
+Funktionen in ihrer Klasse durch eine Hülle mit derselben `tabName`-Kennung. Ist der
+zugehörige Schalter an, gibt die Hülle dem Original ein Tab-Modell, bei dem
+`setUnseenCount` immer `False` setzt. Das funktioniert auch, wenn das Original
+(`_updateFriends`, adisp) erst später setzt. Ist der Schalter aus, reicht sie unverändert
+durch. Sind alle Schalter aus (oder der Mod aus), stellt der Mod die Originale wieder her.
+Der „gesehen“-Status im Spiel bleibt unberührt, ebenso die Markierung an einzelnen Dekos
+(`NyToysList`, `HOGladeView`).
 
 ## Verträglichkeit
 

@@ -1,6 +1,17 @@
 ## To-do
 
-### Rote Benachrichtigungspunkte einzeln abschaltbar (Wunsch 2026-12-11)
+### ~~Rote Benachrichtigungspunkte einzeln abschaltbar~~ (Wunsch 2026-12-11; umgesetzt in 1.3.0, siehe docs/TECHNIK.md)
+
+Läuft im Spiel: Alle acht Tab-Funktionen werden gefunden (game.log 2026-12-11 18:41). Der
+Turnier-Tab wurde mit eingeschalteten Schaltern mehrfach ohne Probleme geöffnet. Lenas Blick
+darauf, ob die Punkte weg sind, steht noch aus. Der Schalter „Alle“ kam danach dazu.
+
+**Beobachten: Spiel hing am 2026-12-11 um 21:03** beim Öffnen von Herausforderungen →
+Turnier, direkt nach einem Gefecht. Der PC drehte hoch, viele Sounds, nur WoT hing. Das
+game.log endet nach dem Laden der Partikel-Effekte der Turnier-Szene. Es gibt keinen
+Python-Fehler und keinen Dump. Derselbe Tab ging am selben Tag mit 1.3.0 mindestens sechsmal
+ohne Probleme, also vermutlich ein Spiel- oder Grafik-Hänger. Tritt es wieder auf: die
+Schalter für die roten Punkte ausschalten und vergleichen.
 
 Lena wünscht sich im Mod-Konfigurator 3 eigene Schalter, die jeweils einen roten Punkt
 im Feiertagsdorf ausblenden:

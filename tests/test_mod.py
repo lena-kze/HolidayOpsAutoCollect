@@ -1383,6 +1383,184 @@ class VillageApiTests(unittest.TestCase):
         self.assertEqual(api.upgradeCandidates(), [('Fir', 0, {'ny_crystal': 5})])
 
 
+def _fakeTabsModule():
+    """Nachbau von gui.impl.common.tabs_controller + holiday_ops tabs_controller."""
+    import inspect
+
+    def tabUpdateFunc(tabName):
+        def decorator(fn):
+            def wrapper(self, viewModel, isFirst=False):
+                fn(self, viewModel, isFirst)
+            wrapper.tabName = tabName
+            return wrapper
+        return decorator
+
+    class TabsController(object):
+        def __init__(self):
+            members = inspect.getmembers(self.__class__, lambda m: inspect.isfunction(m) or inspect.ismethod(m))
+            self._tabs = dict((w.tabName, w) for _, w in members if getattr(w, 'tabName', None))
+
+        def update(self, name, model):
+            self._tabs[name](self, model)
+
+    later = []
+
+    class HOMainTabsController(TabsController):
+        @tabUpdateFunc('friends')
+        def _updateFriends(self, viewModel, _=False):
+            later.append(viewModel)  # wie adisp_process: setzt spaeter
+
+        @tabUpdateFunc('challenge')
+        def _updateChallenge(self, viewModel, _=False):
+            viewModel.setUnseenCount(True)
+
+        @tabUpdateFunc('glade')
+        def _updateGlade(self, viewModel, _=False):
+            viewModel.setUnseenCount(True)
+            viewModel.setName('glade')
+
+    class GladeTabsController(TabsController):
+        @tabUpdateFunc('fir')
+        def _updateFir(self, viewModel, _=False):
+            viewModel.setUnseenCount(True)
+
+        @tabUpdateFunc('fair')
+        def _updateFair(self, viewModel, _=False):
+            viewModel.setUnseenCount(True)
+
+        @tabUpdateFunc('installation')
+        def _updateInstallation(self, viewModel, _=False):
+            viewModel.setUnseenCount(True)
+
+    class ChallengeTabsController(TabsController):
+        @tabUpdateFunc('tournament')
+        def _updateTournament(self, viewModel, _=False):
+            viewModel.setUnseenCount(True)
+
+        @tabUpdateFunc('sackOwner')
+        def _updateSackOwner(self, viewModel, _=False):
+            viewModel.setUnseenCount(True)
+
+    module = types.ModuleType('fake_tabs')
+    module.HOMainTabsController = HOMainTabsController
+    module.GladeTabsController = GladeTabsController
+    module.ChallengeTabsController = ChallengeTabsController
+    module.later = later
+    return module
+
+
+class _TabModel(object):
+    def __init__(self):
+        self.unseen = None
+        self.name = None
+
+    def setUnseenCount(self, value):
+        self.unseen = value
+
+    def setName(self, name):
+        self.name = name
+
+
+class RedDotsTests(unittest.TestCase):
+
+    def setUp(self):
+        from holidayopsautocollect import red_dots
+        self.red_dots = red_dots
+        self.tmp = tempfile.mkdtemp()
+        cfgmod.g_config.path = os.path.join(self.tmp, 'config.json')
+        cfgmod.g_config.values = dict(cfgmod.DEFAULTS)
+        self.module = _fakeTabsModule()
+        self.dots = red_dots.RedDots(loader=lambda: self.module)
+        self.originals = dict(self.module.HOMainTabsController.__dict__)
+
+    def tearDown(self):
+        self.dots.uninstall()
+        shutil.rmtree(self.tmp)
+
+    def unseen(self, cls, name):
+        model = _TabModel()
+        getattr(self.module, cls)().update(name, model)
+        return model
+
+    def test_defaults_off_nothing_changed(self):
+        self.dots.sync()
+        self.assertFalse(self.dots.installed)
+        self.assertIs(self.module.HOMainTabsController.__dict__['_updateGlade'], self.originals['_updateGlade'])
+        self.assertTrue(self.unseen('HOMainTabsController', 'glade').unseen)
+
+    def test_decoration_switch_hides_only_decoration_dots(self):
+        cfgmod.g_config.values['hideDecorationDot'] = True
+        self.dots.sync()
+        glade = self.unseen('HOMainTabsController', 'glade')
+        self.assertFalse(glade.unseen)
+        self.assertEqual(glade.name, 'glade')  # alles andere geht durch
+        for name in ('fir', 'fair', 'installation'):
+            self.assertFalse(self.unseen('GladeTabsController', name).unseen)
+        self.assertTrue(self.unseen('HOMainTabsController', 'challenge').unseen)
+        self.assertTrue(self.unseen('ChallengeTabsController', 'tournament').unseen)
+
+    def test_challenge_switch(self):
+        cfgmod.g_config.values['hideChallengeDot'] = True
+        self.dots.sync()
+        self.assertFalse(self.unseen('HOMainTabsController', 'challenge').unseen)
+        self.assertFalse(self.unseen('ChallengeTabsController', 'tournament').unseen)
+        self.assertFalse(self.unseen('ChallengeTabsController', 'sackOwner').unseen)
+        self.assertTrue(self.unseen('HOMainTabsController', 'glade').unseen)
+
+    def test_friends_switch_also_for_late_update(self):
+        cfgmod.g_config.values['hideFriendsDot'] = True
+        self.dots.sync()
+        model = _TabModel()
+        self.module.HOMainTabsController().update('friends', model)
+        self.module.later[0].setUnseenCount(True)  # Freundesliste kam spaeter
+        self.assertFalse(model.unseen)
+
+    def test_switch_off_while_installed_passes_through(self):
+        cfgmod.g_config.values['hideDecorationDot'] = True
+        cfgmod.g_config.values['hideFriendsDot'] = True
+        self.dots.sync()
+        cfgmod.g_config.values['hideDecorationDot'] = False
+        self.dots.sync()
+        self.assertTrue(self.dots.installed)
+        self.assertTrue(self.unseen('HOMainTabsController', 'glade').unseen)
+
+    def test_all_off_restores_originals(self):
+        cfgmod.g_config.values['hideChallengeDot'] = True
+        self.dots.sync()
+        self.assertIsNot(self.module.HOMainTabsController.__dict__['_updateChallenge'],
+                         self.originals['_updateChallenge'])
+        cfgmod.g_config.values['hideChallengeDot'] = False
+        self.dots.sync()
+        self.assertFalse(self.dots.installed)
+        self.assertIs(self.module.HOMainTabsController.__dict__['_updateChallenge'],
+                      self.originals['_updateChallenge'])
+
+    def test_hide_all_switch(self):
+        cfgmod.g_config.values['hideAllDots'] = True
+        self.dots.sync()
+        self.assertTrue(self.dots.installed)
+        self.assertFalse(self.unseen('HOMainTabsController', 'glade').unseen)
+        self.assertFalse(self.unseen('HOMainTabsController', 'challenge').unseen)
+        self.assertFalse(self.unseen('GladeTabsController', 'fir').unseen)
+        cfgmod.g_config.values['hideAllDots'] = False
+        self.dots.sync()
+        self.assertTrue(self.unseen('HOMainTabsController', 'glade').unseen)
+
+    def test_master_switch_off_shows_dots(self):
+        cfgmod.g_config.values['hideDecorationDot'] = True
+        cfgmod.g_config.values['enabled'] = False
+        self.dots.sync()
+        self.assertFalse(self.dots.installed)
+
+    def test_missing_game_module_is_ignored(self):
+        def missing():
+            raise ImportError('kein Event')
+        dots = self.red_dots.RedDots(loader=missing)
+        cfgmod.g_config.values['hideDecorationDot'] = True
+        dots.sync()
+        self.assertFalse(dots.installed)
+
+
 class TranslationTests(unittest.TestCase):
 
     def test_parity(self):

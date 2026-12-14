@@ -15,6 +15,10 @@
 #                   abschliessen
 #   claimPetGifts   Haustier in der Garage: Geschenk + Synergie-Klick
 #                   (nur, wenn "Pet Auto Claim" nicht installiert ist)
+#   hideAllDots     alle roten Punkte im Feiertagsdorf ausblenden
+#   hideFriendsDot / hideChallengeDot / hideDecorationDot
+#                   roten Punkt am jeweiligen Tab im Feiertagsdorf ausblenden
+#                   (Standard: aus; nur Anzeige, der Status im Spiel bleibt)
 
 import json
 import logging
@@ -36,6 +40,10 @@ DEFAULTS = {
     'hangDecorations': True,
     'buyQuests': True,
     'claimPetGifts': True,
+    'hideAllDots': False,
+    'hideFriendsDot': False,
+    'hideChallengeDot': False,
+    'hideDecorationDot': False,
 }
 
 

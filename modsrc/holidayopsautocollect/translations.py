@@ -49,6 +49,23 @@ _TEXTS = {
                              u'Funktioniert das ganze Jahr.<br/>'
                              u'Ist der Mod „Pet Auto Claim“ installiert, übernimmt der das; dann hält sich '
                              u'dieser Mod raus.',
+        'dots_section': u'Rote Punkte im Feiertagsdorf ausblenden',
+        'hideAllDots': u'Alle',
+        'hideAllDots_tip': u'Blendet alle roten Punkte im Feiertagsdorf aus (Freunde, Herausforderungen, '
+                           u'neue Dekorationen), egal wie die einzelnen Schalter stehen.<br/>'
+                           u'Nur die Anzeige: Am Status im Spiel ändert sich nichts. Schaltest du es wieder aus, '
+                           u'sind die Punkte zurück, falls dort noch etwas ansteht.<br/>'
+                           u'Wirkt beim nächsten Öffnen des Dorfs.',
+        'hideFriendsDot': u'Freunde',
+        'hideFriendsDot_tip': u'Blendet den roten Punkt am Tab „Freunde“ aus (offene Sparschwein-Belohnung, '
+                              u'Erinnerung bei fehlenden Freunden).<br/>Wirkt beim nächsten Öffnen des Dorfs.',
+        'hideChallengeDot': u'Herausforderungen (Steve, Ferdinand)',
+        'hideChallengeDot_tip': u'Blendet die roten Punkte am Tab „Herausforderungen“ und an den Unterseiten '
+                                u'für Steves Aufträge und Ferdinand aus.<br/>Wirkt beim nächsten Öffnen des Dorfs.',
+        'hideDecorationDot': u'Neue Dekorationen',
+        'hideDecorationDot_tip': u'Blendet die roten Punkte für neue Dekorationen am Tab „Dorf“ sowie an Baum, '
+                                 u'Markt und Installation aus. Die Markierung an der einzelnen Deko bleibt.<br/>'
+                                 u'Wirkt beim nächsten Öffnen des Dorfs.',
         'petGift_header': u'Haustiergeschenk abgeholt',
         'petGift_text': u'Das Geschenk deines Haustiers wurde abgeholt.',
     },
@@ -98,6 +115,23 @@ _TEXTS = {
                              u'appears bottom right) and does the daily synergy click. Works all year.<br/>'
                              u'If the mod "Pet Auto Claim" is installed, it does this and this mod '
                              u'stays out of it.',
+        'dots_section': u'Hide red dots in the holiday village',
+        'hideAllDots': u'All',
+        'hideAllDots_tip': u'Hides all red dots in the holiday village (friends, challenges, new decorations), '
+                           u'regardless of the single switches.<br/>'
+                           u'Display only: nothing changes in the game. Switch it off and the dots are back '
+                           u'if something is still pending.<br/>'
+                           u'Takes effect the next time you open the village.',
+        'hideFriendsDot': u'Friends',
+        'hideFriendsDot_tip': u'Hides the red dot on the Friends tab (unclaimed piggy bank reward, '
+                              u'reminder when you have no friends).<br/>Takes effect the next time you open the village.',
+        'hideChallengeDot': u'Challenges (Steve, Ferdinand)',
+        'hideChallengeDot_tip': u"Hides the red dots on the Challenges tab and on the pages for Steve's tasks "
+                                u'and Ferdinand.<br/>Takes effect the next time you open the village.',
+        'hideDecorationDot': u'New decorations',
+        'hideDecorationDot_tip': u'Hides the red dots for new decorations on the Village tab and on tree, market '
+                                 u'and installation. The mark on the decoration itself stays.<br/>'
+                                 u'Takes effect the next time you open the village.',
         'petGift_header': u'Pet gift claimed',
         'petGift_text': u"Your pet's gift has been claimed.",
     },
