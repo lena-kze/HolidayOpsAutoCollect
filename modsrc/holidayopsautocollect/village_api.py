@@ -1,4 +1,4 @@
-# Spiel-Zugriffe der Dorf-Automatik (Stand 2.4.2.1, holiday_ops.pkg 2027).
+# Spiel-Zugriffe der Dorf-Automatik (Stand 2.4.2.1/2.4.2.2, holiday_ops.pkg 2027).
 #
 # Alle Aktionen benutzen die Prozessoren bzw. Controller-Funktionen, die auch
 # die Buttons im Feiertagsdorf aufrufen - nur ohne Fenster und ohne
@@ -228,6 +228,33 @@ class VillageApi(object):
             SystemMessages.pushMessage(backport.text(R.strings.system_messages.holidayOps.coin23.apply.server_error()),
                                        type=SystemMessages.SM_TYPE.Error)
         callback(ok)
+
+    # --- Muenzen kaufen ------------------------------------------------------
+    def coinBuyingAvailable(self):
+        return bool(self.giftMachine.isBuyingCoinsAvailable)
+
+    @staticmethod
+    def coinPrice():
+        from holiday_ops.helpers.gift_machine_helper import getCoinPrice
+        return getCoinPrice() or 0
+
+    @staticmethod
+    def coinCurrencies():
+        from holiday_ops_common.ho_constants import HOCurrency
+        return tuple(HOCurrency.ALL)
+
+    @adisp_process
+    def buyCoin(self, currency, callback):
+        # wie der Kaufdialog am Automaten, nur ohne Fenster; bei Erfolg zeigt
+        # der Prozessor selbst die Meldung "Muenze gekauft"
+        from gui import SystemMessages
+        from gui.shared.notifications import NotificationPriorityLevel
+        from holiday_ops.processor import BuyHOCoinProcessor
+        result = yield BuyHOCoinProcessor(currency, 1).request()
+        if result is not None and result.userMsg:
+            SystemMessages.pushMessage(result.userMsg, type=result.sysMsgType,
+                                       priority=NotificationPriorityLevel.MEDIUM)
+        callback(bool(result and result.success))
 
     # --- Haustier in der Garage ---------------------------------------------
     def _petUsable(self):

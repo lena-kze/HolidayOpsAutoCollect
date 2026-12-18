@@ -25,8 +25,17 @@ _TEXTS = {
                          u'dieser Mod raus.',
         'useGiftMachine': u'Münzen im Geschenkautomaten einsetzen',
         'useGiftMachine_tip': u'Vorhandene Münzen werden automatisch in den Geschenkautomaten geworfen, '
-                              u'eine nach der anderen. Es werden nie Münzen gekauft.<br/>'
+                              u'eine nach der anderen. Münzen kauft der Mod nur, wenn „Münzen automatisch '
+                              u'kaufen“ an ist.<br/>'
                               u'Solange du selbst im Dorf bist, wartet der Mod.',
+        'buyCoins': u'Münzen automatisch kaufen',
+        'buyCoins_tip': u'Ist keine Münze mehr da, kauft der Mod eine neue und wirft sie in den '
+                        u'Geschenkautomaten, eine nach der anderen. Braucht „Münzen im Geschenkautomaten '
+                        u'einsetzen“.<br/><br/>'
+                        u'Bezahlt wird nur mit Überschuss: Von jeder Ressource bleibt immer so viel übrig, '
+                        u'wie die nächste Stufe von Baum, Markt und Installation und Steves nächste Aufgabe '
+                        u'kosten. Es zahlt die Ressource, von der am meisten übrig ist.<br/><br/>'
+                        u'Standard: aus.',
         'village_section': u'Dorf automatisch ausbauen',
         'upgradeObjects': u'Baum, Markt und Installation aufwerten',
         'upgradeObjects_tip': u'Sobald die Ressourcen für die nächste Stufe reichen, wird '
@@ -68,6 +77,19 @@ _TEXTS = {
                                  u'Wirkt beim nächsten Öffnen des Dorfs.',
         'petGift_header': u'Haustiergeschenk abgeholt',
         'petGift_text': u'Das Geschenk deines Haustiers wurde abgeholt.',
+        'transitions_section': u'Übergänge im Feiertagsdorf',
+        'fastTransitions': u'Schnellere Kamerafahrten',
+        'fastTransitions_tip': u'Beschleunigt die Kamerafahrten zwischen den Bereichen des Dorfs (Baum, '
+                               u'Installation, Feldküche, Geschenkautomat …), in Steves Aufgabenmenü und auf '
+                               u'dem Marktplatz. Die untere Leiste (Dekorationsplätze, Stufe steigern) '
+                               u'erscheint entsprechend schneller.<br/>'
+                               u'Früher der eigene Mod HolidayOpsFastTransitions.',
+        'transitionSpeed': u'Tempo (1x = Original, 11x = Sofort)',
+        'transitionSpeed_tip': u'Wie schnell die Kamera zwischen den Bereichen der Wintergarage wechselt.<br/>'
+                               u'1x = Originalgeschwindigkeit<br/>'
+                               u'1,5x bis 10x = Kamerafahrt entsprechend schneller<br/>'
+                               u'11x = Sofort: die Kamera springt ohne Fahrt zum Ziel',
+        'credits': u'Von Lena_Kze in Deutschland gemacht. <3',
     },
     'en': {
         'section': u'Collect resources automatically (login / garage)',
@@ -92,8 +114,15 @@ _TEXTS = {
                          u'stays out of it.',
         'useGiftMachine': u'Use coins in the gift machine',
         'useGiftMachine_tip': u'Coins you already have are put into the gift machine automatically, '
-                              u'one by one. Coins are never bought.<br/>'
+                              u'one by one. Coins are only bought if "Buy coins automatically" is on.<br/>'
                               u'Nothing happens while you are in the village yourself.',
+        'buyCoins': u'Buy coins automatically',
+        'buyCoins_tip': u'When no coin is left, the mod buys a new one and puts it into the gift machine, '
+                        u'one by one. Needs "Use coins in the gift machine".<br/><br/>'
+                        u'Only surplus is spent: of every resource, enough always stays for the next level '
+                        u'of tree, market and installation and for Steve\'s next task. The resource with the '
+                        u'largest surplus pays.<br/><br/>'
+                        u'Default: off.',
         'village_section': u'Upgrade the village automatically',
         'upgradeObjects': u'Upgrade tree, market and installation',
         'upgradeObjects_tip': u'As soon as you have enough resources for the next level, the '
@@ -134,6 +163,18 @@ _TEXTS = {
                                  u'Takes effect the next time you open the village.',
         'petGift_header': u'Pet gift claimed',
         'petGift_text': u"Your pet's gift has been claimed.",
+        'transitions_section': u'Transitions in the holiday village',
+        'fastTransitions': u'Faster camera transitions',
+        'fastTransitions_tip': u'Speeds up the camera between the areas of the village (tree, installation, '
+                               u'field kitchen, gift machine ...), in Steve\'s task menu and on the marketplace. '
+                               u'The bottom bar (decoration slots, level up) appears that much faster.<br/>'
+                               u'Formerly the separate mod HolidayOpsFastTransitions.',
+        'transitionSpeed': u'Speed (1x = original, 11x = instant)',
+        'transitionSpeed_tip': u'How fast the camera moves between the areas of the holiday garage.<br/>'
+                               u'1x = original speed<br/>'
+                               u'1.5x to 10x = camera flight that much faster<br/>'
+                               u'11x = instant: the camera jumps straight to the target',
+        'credits': u'Von Lena_Kze in Deutschland gemacht. <3',
     },
 }
 

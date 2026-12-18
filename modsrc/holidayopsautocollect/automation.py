@@ -6,8 +6,15 @@
 #   claimPiggyBank  Sparschwein-Belohnung im Freunde-Tab abholen (Fortschritt
 #                   kommt vom Sammeln bei Freunden; offene Belohnung = roter
 #                   Punkt am Freunde-Tab) = ResourceBoxPresenter.__onGetReward
-#   useGiftMachine  vorhandene Muenzen in den Geschenkautomaten werfen (es
-#                   werden nie Muenzen gekauft) = GiftMachineView.__tryApplyCoin
+#   useGiftMachine  vorhandene Muenzen in den Geschenkautomaten werfen
+#                   = GiftMachineView.__tryApplyCoin
+#   buyCoins        (Standard aus, braucht useGiftMachine) Muenzen fuer den
+#                   Automaten kaufen, je eine, sobald keine mehr da ist
+#                   = GiftMachineCoinPurchaseDialogView.__buyCoins. Bezahlt
+#                   wird nur aus Ueberschuss: von jeder Ressource bleibt
+#                   liegen, was die naechste Stufe von Baum/Markt/Installation
+#                   und Steves naechste Aufgabe kosten. Es zahlt die Ressource
+#                   mit dem groessten Ueberschuss.
 #   upgradeObjects  Weihnachtsbaum / Weihnachtsmarkt / Installation aufwerten,
 #                   sobald die Ressourcen reichen = HOGladeView.__onLevelUp
 #   hangDecorations leere, freigeschaltete Deko-Plaetze mit einer zufaelligen
@@ -81,9 +88,10 @@ def _getConfig():
 
 
 # --- reine Entscheidungslogik (ohne Spiel testbar) -------------------------
-def findNextPurchase(api):
-    """(guestName, questIndex, currency, price) der naechsten kaufbaren
-    Aufgabe von Steve oder None."""
+def nextQuests(api):
+    """[(guestName, questIndex, currency, price)] der jeweils naechsten offenen
+    Aufgabe von Steve, die mit Bernstein/Meteoreisen bezahlt werden kann."""
+    result = []
     for guestName in api.guests():
         quests = api.quests(guestName)
         if not quests:
@@ -97,10 +105,42 @@ def findNextPurchase(api):
         currency, price = api.price(quest)
         if currency not in AUTO_BUY_CURRENCIES or price <= 0:
             continue
-        if api.balance(currency) < price:
-            continue
-        return guestName, index, currency, price
+        result.append((guestName, index, currency, price))
+    return result
+
+
+def findNextPurchase(api):
+    """(guestName, questIndex, currency, price) der naechsten kaufbaren
+    Aufgabe von Steve oder None."""
+    for entry in nextQuests(api):
+        if api.balance(entry[2]) >= entry[3]:
+            return entry
     return None
+
+
+def coinReserve(api):
+    """{currency: menge}, die der Muenzkauf nie anruehrt: naechste Stufe
+    jedes Dorf-Objekts plus Steves naechste Aufgabe(n)."""
+    reserve = {}
+    for _name, _level, price in api.upgradeCandidates():
+        for currency, count in (price or {}).items():
+            reserve[currency] = reserve.get(currency, 0) + count
+    for _guest, _index, currency, price in nextQuests(api):
+        reserve[currency] = reserve.get(currency, 0) + price
+    return reserve
+
+
+def findCoinCurrency(currencies, coinPrice, balance, reserve):
+    """Ressource mit dem groessten Ueberschuss, der fuer eine Muenze reicht,
+    oder None."""
+    if not coinPrice or coinPrice <= 0:
+        return None
+    best = None
+    for index, currency in enumerate(currencies):
+        surplus = balance(currency) - reserve.get(currency, 0)
+        if surplus >= coinPrice and (best is None or surplus > best[0]):
+            best = (surplus, -index, currency)
+    return best[2] if best else None
 
 
 def findSack(sacks, ownerLevel):
@@ -231,6 +271,27 @@ class GiftMachineTask(_Task):
         return 'Muenze einwerfen'
 
 
+class BuyCoinTask(_Task):
+    name = 'Muenzkauf'
+    configKey = 'buyCoins'
+
+    def find(self, api, now):
+        if not _getConfig().isOn('useGiftMachine'):
+            _logOnce('buyCoins', 'Dorf-Automatik: Muenzkauf braucht "Geschenkautomat benutzen"')
+            return None
+        # erst vorhandene Muenzen einwerfen (GiftMachineTask), dann neu kaufen
+        if api.coinsCount() > 0 or not api.coinBuyingAvailable():
+            return None
+        currencies = api.coinCurrencies()
+        return findCoinCurrency(currencies, api.coinPrice(), api.balance, coinReserve(api))
+
+    def perform(self, api, target, done):
+        api.buyCoin(target, done)
+
+    def describe(self, target):
+        return '1 Muenze fuer %s' % target
+
+
 class UpgradeTask(_Task):
     name = 'Aufwerten'
     configKey = 'upgradeObjects'
@@ -309,7 +370,9 @@ class PetTask(_Task):
         return 'Geschenk abholen' if target == 'gift' else 'Synergie-Klick'
 
 
-TASK_CLASSES = (OpenSacksTask, PiggyBankTask, GiftMachineTask, UpgradeTask, DecorationTask, QuestTask, PetTask)
+# Reihenfolge = Vorrang: Aufwerten und Steve vor dem Muenzkauf
+TASK_CLASSES = (OpenSacksTask, PiggyBankTask, GiftMachineTask, UpgradeTask, DecorationTask, QuestTask,
+                BuyCoinTask, PetTask)
 
 
 # --- Ablaufsteuerung --------------------------------------------------------

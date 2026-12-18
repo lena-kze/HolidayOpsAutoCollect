@@ -1,5 +1,15 @@
 ## To-do
 
+### 1.4.0 im Spiel testen (2026-12-18)
+
+- **Münzkauf** (Standard aus): einschalten, prüfen, dass eine Münze gekauft und gleich
+  eingeworfen wird und die Reserve für Aufwerten/Steve bleibt. Live noch nie gelaufen.
+- **Übergänge** (aus HolidayOpsFastTransitions übernommen): Tempo wie vorher? Alte
+  Einstellung übernommen? Der alte Mod darf nicht mehr installiert sein.
+- **Credits** ganz unten rechts auf der Einstellungsseite sichtbar?
+- Client 2.4.2.2: `mods/2.4.2.2` war beim Bauen noch leer (Aslain-Modpack noch nicht neu
+  installiert). Nach dem Aslain-Durchlauf prüfen, dass der Mod dort liegt und lädt.
+
 ### ~~Rote Benachrichtigungspunkte einzeln abschaltbar~~ (Wunsch 2026-12-11; umgesetzt in 1.3.0, siehe docs/TECHNIK.md)
 
 Läuft im Spiel: Alle acht Tab-Funktionen werden gefunden (game.log 2026-12-11 18:41). Der

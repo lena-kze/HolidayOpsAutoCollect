@@ -650,6 +650,41 @@ class ConfigTests(unittest.TestCase):
             f.write('{kaputt')
         self.assertEqual(cfgmod.g_config.load(), cfgmod.DEFAULTS)
 
+    def test_transition_speed(self):
+        s = cfgmod.sanitize({'transitionSpeed': 4.3})
+        self.assertEqual(s['transitionSpeed'], 4.5)
+        self.assertEqual(cfgmod.sanitize({'transitionSpeed': 99})['transitionSpeed'], cfgmod.SPEED_INSTANT)
+        self.assertEqual(cfgmod.sanitize({'transitionSpeed': 'x'})['transitionSpeed'], 3.0)
+        c = cfgmod.g_config
+        c.values.update(transitionSpeed=4.0)
+        self.assertAlmostEqual(c.transitionFactor(), 0.25)
+        c.values.update(transitionSpeed=cfgmod.SPEED_INSTANT)
+        self.assertTrue(c.transitionsInstant())
+        self.assertEqual(c.transitionFactor(), 1.0)
+        c.values.update(fastTransitions=False)
+        self.assertFalse(c.transitionsInstant())
+        c.values.update(fastTransitions=True, enabled=False)
+        self.assertFalse(c.transitionsOn())
+
+    def test_takes_over_fast_transitions_config(self):
+        legacy = os.path.join(self.tmp, 'ft', 'config.json')
+        os.makedirs(os.path.dirname(legacy))
+        with open(legacy, 'w') as f:
+            json.dump({'enabled': False, 'speed': 7.5}, f)
+        values = cfgmod.g_config.load(legacyPath=legacy)
+        self.assertEqual((values['fastTransitions'], values['transitionSpeed']), (False, 7.5))
+        # einmalig: danach gewinnt die eigene Datei
+        with open(legacy, 'w') as f:
+            json.dump({'enabled': True, 'speed': 2.0}, f)
+        self.assertEqual(cfgmod.g_config.load(legacyPath=legacy)['transitionSpeed'], 7.5)
+
+    def test_legacy_instant_mode(self):
+        legacy = os.path.join(self.tmp, 'ft.json')
+        with open(legacy, 'w') as f:
+            json.dump({'mode': 'instant'}, f)
+        self.assertEqual(cfgmod.g_config.load(legacyPath=legacy)['transitionSpeed'], cfgmod.SPEED_INSTANT)
+        self.assertEqual(cfgmod.legacyTransitions(os.path.join(self.tmp, 'fehlt.json')), {})
+
     def test_update_persists(self):
         cfgmod.g_config.update({'collectFriends': False})
         cfgmod.g_config.values = {}
@@ -661,13 +696,20 @@ class SettingsUiTests(ConfigTests):
 
     def test_msa_roundtrip(self):
         values = cfgmod.sanitize({'enabled': False, 'collectFriends': False, 'buyQuests': False,
-                                  'useGiftMachine': False, 'hangDecorations': False})
+                                  'useGiftMachine': False, 'hangDecorations': False, 'buyCoins': True,
+                                  'transitionSpeed': 6.5})
         self.assertEqual(cfgmod.sanitize(settings_ui.fromMsaSettings(settings_ui.toMsaSettings(values))), values)
 
     def test_template_vars(self):
         t = settings_ui.buildTemplate(cfgmod.DEFAULTS)
         names = [c.get('varName') for col in ('column1', 'column2') for c in t[col] if c.get('varName')]
         self.assertEqual(sorted(names), sorted(k for k in cfgmod.DEFAULTS if k != 'enabled'))
+
+    def test_credits_at_the_end(self):
+        t = settings_ui.buildTemplate(cfgmod.DEFAULTS)
+        last = t['column2'][-1]
+        self.assertEqual(last['type'], 'Label')
+        self.assertIn('Lena_Kze', last['text'])
 
     def test_register_and_change(self):
         class Api(object):
@@ -814,6 +856,27 @@ class VillageFakeApi(object):
         if 'coin' in self.fail:
             return callback(False)
         self.coins -= 1
+        callback(True)
+
+    # Muenzen kaufen
+    canBuyCoins = True
+    coinCost = 0
+
+    def coinBuyingAvailable(self):
+        return self.canBuyCoins
+
+    def coinPrice(self):
+        return self.coinCost
+
+    def coinCurrencies(self):
+        return ('ny_crystal', 'ny_emerald', 'ny_amber', 'ny_iron')
+
+    def buyCoin(self, currency, callback):
+        self.log.append(('buyCoin', currency))
+        if 'buyCoin' in self.fail:
+            return callback(False)
+        self.balances[currency] -= self.coinCost
+        self.coins += 1
         callback(True)
 
     # Aufwerten
@@ -1078,6 +1141,88 @@ class AutomationTests(unittest.TestCase):
         self.assertEqual(api.log, [])
 
     # --- Automat -----------------------------------------------------------
+    # --- Muenzen kaufen ----------------------------------------------------
+    def _coinApi(self, **balance):
+        api = VillageFakeApi(balance=balance)
+        api.coinCost = 100
+        cfgmod.g_config.values['buyCoins'] = True
+        return api
+
+    def test_buy_coins_off_by_default(self):
+        self.assertFalse(cfgmod.DEFAULTS['buyCoins'])
+        api = self._coinApi(ny_crystal=1000)
+        cfgmod.g_config.values['buyCoins'] = False
+        self.make(api)
+        self.run_pending()
+        self.assertEqual(api.log, [])
+
+    def test_buys_and_uses_coins_from_surplus(self):
+        api = self._coinApi(ny_crystal=250, ny_emerald=120)
+        self.make(api)
+        self.run_pending()
+        # groesster Ueberschuss zahlt; jede Muenze wird sofort eingeworfen
+        self.assertEqual(api.log, [('buyCoin', 'ny_crystal'), ('coin',), ('buyCoin', 'ny_crystal'), ('coin',),
+                                   ('buyCoin', 'ny_emerald'), ('coin',)])
+        self.assertEqual(api.coins, 0)
+
+    def test_buy_coins_keeps_reserve_for_upgrades_and_steve(self):
+        api = self._coinApi(ny_crystal=250, ny_amber=300)
+        cfgmod.g_config.values.update(upgradeObjects=False, buyQuests=False)
+        api.objects['Fir'] = [0, [{'ny_crystal': 200}]]
+        api.questList = [_Quest('ny_amber', 150)]
+        self.make(api)
+        self.run_pending()
+        # Kristall: 250 - 200 Reserve < 100; Bernstein: 300 - 150 = 150 -> eine Muenze
+        self.assertEqual(api.log, [('buyCoin', 'ny_amber'), ('coin',)])
+        self.assertEqual(api.balances['ny_amber'], 200)
+
+    def test_upgrades_before_buying_coins(self):
+        api = self._coinApi(ny_crystal=350)
+        api.objects['Fir'] = [0, [{'ny_crystal': 200}, {'ny_crystal': 1000}]]
+        self.make(api)
+        self.run_pending()
+        # erst Stufe 1 (200), danach Reserve 1000 fuer Stufe 2 -> nichts kaufen
+        self.assertEqual(api.log, [('upgrade', 'Fir')])
+
+    def test_uses_existing_coins_before_buying(self):
+        api = self._coinApi(ny_crystal=1000)
+        api.coins = 1
+        self.make(api)
+        self.run_pending(limit=3)
+        self.assertEqual(api.log[0], ('coin',))
+
+    def test_buy_coins_needs_gift_machine_option(self):
+        api = self._coinApi(ny_crystal=1000)
+        cfgmod.g_config.values['useGiftMachine'] = False
+        self.make(api)
+        self.run_pending()
+        self.assertEqual(api.log, [])
+
+    def test_buy_coins_respects_game_lock_and_price(self):
+        api = self._coinApi(ny_crystal=1000)
+        api.canBuyCoins = False
+        self.make(api)
+        self.run_pending()
+        api2 = self._coinApi(ny_crystal=1000)
+        api2.coinCost = 0
+        self.make(api2)
+        self.run_pending()
+        self.assertEqual(api.log + api2.log, [])
+
+    def test_buy_coin_error_pauses(self):
+        api = self._coinApi(ny_crystal=1000)
+        api.fail.add('buyCoin')
+        self.make(api)
+        self.run_pending()
+        self.assertEqual(api.log, [('buyCoin', 'ny_crystal')])
+
+    def test_find_coin_currency(self):
+        balance = {'a': 300, 'b': 300, 'c': 50}.get
+        self.assertEqual(automation.findCoinCurrency(('a', 'b', 'c'), 100, balance, {'a': 100}), 'b')
+        self.assertEqual(automation.findCoinCurrency(('a', 'b'), 100, balance, {}), 'a')
+        self.assertIsNone(automation.findCoinCurrency(('c',), 100, balance, {}))
+        self.assertIsNone(automation.findCoinCurrency(('a',), 0, balance, {}))
+
     def test_uses_all_coins(self):
         api = VillageFakeApi()
         api.coins = 3

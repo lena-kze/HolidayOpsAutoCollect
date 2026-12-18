@@ -1,12 +1,15 @@
-# HolidayOpsAutoCollect - sammelt die Feiertagsressourcen automatisch ein und
-# erledigt auf Wunsch die uebrigen Klicks im Dorf: Ferdinands Beutel,
-# Sparschwein, Geschenkautomat, Aufwerten, Deko, Steves Aufgaben, Haustier.
+# HolidayOpsAutoCollect - der Feiertags-Mod von Lena_Kze. Sammelt die
+# Feiertagsressourcen automatisch ein und erledigt auf Wunsch die uebrigen
+# Klicks im Dorf: Ferdinands Beutel, Sparschwein, Geschenkautomat (auch
+# Muenzkauf), Aufwerten, Deko, Steves Aufgaben, Haustier. Dazu schnellere
+# Kamerafahrten im Dorf (frueher eigener Mod HolidayOpsFastTransitions).
 #
-# Ansatz: Der Mod hoert nur auf g_playerEvents (Garage angezeigt / Schlacht /
-# Verbindung getrennt) und ruft danach dieselben Spiel-Funktionen auf, die
-# auch die Buttons im Feiertagsdorf benutzen. Einzige Ausnahme: die Schalter
-# fuer die roten Punkte (red_dots.py) tauschen, nur solange einer an ist,
-# acht Tab-Update-Funktionen gegen eine Huelle. Siehe docs/TECHNIK.md.
+# Ansatz: Die Automatik hoert nur auf g_playerEvents (Garage angezeigt /
+# Schlacht / Verbindung getrennt) und ruft danach dieselben Spiel-Funktionen
+# auf, die auch die Buttons im Feiertagsdorf benutzen. Method-Patching nur an
+# zwei Stellen: die Schalter fuer die roten Punkte (red_dots.py, nur solange
+# einer an ist) und die Uebergaenge (transitions.py / transitions_bar.py,
+# drei Kamera-Methoden + eine Methode der Dorf-Ansicht). Siehe docs/TECHNIK.md.
 
 import logging
 
@@ -31,6 +34,8 @@ class HolidayOpsAutoCollectMod(object):
             g_collector.start()
             self.__startAutomation()
             self.__syncRedDots()
+            self.__runSafely('Kamera-Hooks', self.__installTransitions)
+            self.__runSafely('Leisten-Hook', self.__installTransitionBar)
             self.__registerSettingsSafely()
             self.__inited = True
             logger.info('%s initialisiert (%s)', MOD_NAME, g_config.describe())
@@ -45,6 +50,9 @@ class HolidayOpsAutoCollectMod(object):
             g_automation.stop()
             from holidayopsautocollect.red_dots import g_redDots
             g_redDots.uninstall()
+            from holidayopsautocollect import transitions, transitions_bar
+            transitions_bar.uninstall()
+            transitions.uninstall()
         except Exception:
             logger.error('%s: Fehler beim Beenden', MOD_NAME, exc_info=True)
         self.__inited = False
@@ -57,6 +65,24 @@ class HolidayOpsAutoCollectMod(object):
             g_automation.start()
         except Exception:
             logger.error('%s: Dorf-Automatik nicht gestartet', MOD_NAME, exc_info=True)
+
+    @staticmethod
+    def __runSafely(label, func):
+        # Jeder Teil fuer sich: faellt einer weg, laufen die anderen weiter.
+        try:
+            func()
+        except Exception:
+            logger.error('%s: %s nicht gestartet', MOD_NAME, label, exc_info=True)
+
+    @staticmethod
+    def __installTransitions():
+        from holidayopsautocollect import transitions
+        transitions.install()
+
+    @staticmethod
+    def __installTransitionBar():
+        from holidayopsautocollect import transitions_bar
+        transitions_bar.install()
 
     @staticmethod
     def __syncRedDots():

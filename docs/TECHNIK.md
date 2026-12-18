@@ -1,6 +1,8 @@
 # Technik
 
-Stand: Client 2.4.2.1 (#1011), Feiertags-Ops 2027 (`res/packages/holiday_ops.pkg`).
+Stand: Client 2.4.2.1 (#1011), mit 2.4.2.2 (#1018) verglichen, Feiertags-Ops 2027
+(`res/packages/holiday_ops.pkg`). In 2.4.2.2 hat sich im Client-Code des Events nur
+`lootbox_system/info_page.py` geändert, nichts davon nutzt der Mod.
 
 ## Wie das Spiel selbst abholt (dekompiliert, uncompyle6)
 
@@ -112,7 +114,24 @@ Weitere Regeln:
   wird zufällig gewählt. Belegte Plätze werden nie geändert.
 * Roter Punkt am Freunde-Tab (`HOMainTabsController._updateFriends`): Er steht, solange
   das Sparschwein eine nicht abgeholte Belohnung hat. Die holt `claimPiggyBank` ab.
-* Nie gekauft wird etwas gegen Gold oder Echtgeld: keine Münzen, keine Ferdinand-Pakete.
+* Nie gekauft wird etwas gegen Gold oder Echtgeld (keine Ferdinand-Pakete).
+
+### Münzkauf (`buyCoins`, Standard aus)
+
+Der Kaufdialog am Automaten (`GiftMachineCoinPurchaseDialogView.__buyCoins`) ruft
+`BuyHOCoinProcessor(resourceType, amount).request()` auf, das geht per
+`festivityFactory.getProcessor().buyNyCoins(resourceID, amount, …)` an den Server.
+Eine Münze kostet `getCoinPrice()` (Serverkonfiguration) von **einer** der vier
+Dorf-Ressourcen (`HOCurrency.ALL`: Bergkristall, Smaragd, Bernstein, Meteoreisen).
+Gekauft werden darf nur, wenn `IGiftMachineController.isBuyingCoinsAvailable`.
+
+`BuyCoinTask` kauft je eine Münze, nur wenn keine mehr da ist und `useGiftMachine`
+an ist (die gekaufte Münze wirft dann `GiftMachineTask` ein). Er läuft in der
+Reihenfolge nach Aufwerten, Deko und Steve. Reserve (`coinReserve`) je Ressource:
+Summe der Kosten der nächsten Stufe aller Dorf-Objekte plus Steves nächste offene
+Aufgabe. Es zahlt die Ressource mit dem größten Überschuss über die Reserve
+(`findCoinCurrency`). Meldung bei Erfolg kommt vom Prozessor selbst, bei Fehler die
+Fehlermeldung des Spiels und die übliche Pause der Automatik.
 
 ## Rote Punkte ausblenden (`red_dots.py`)
 
@@ -139,6 +158,64 @@ durch. Sind alle Schalter aus (oder der Mod aus), stellt der Mod die Originale w
 Der „gesehen“-Status im Spiel bleibt unberührt, ebenso die Markierung an einzelnen Dekos
 (`NyToysList`, `HOGladeView`).
 
+## Schnellere Übergänge (`transitions.py`, `transitions_bar.py`)
+
+Früher der eigene Mod HolidayOpsFastTransitions (bis 1.3.1), seit 1.4.0 hier drin.
+Einstellungen `fastTransitions` und `transitionSpeed`. Fehlt `transitionSpeed` in der
+eigenen config.json, übernimmt `Config.load` einmalig `enabled`/`speed` aus
+`mods/configs/HolidayOpsFastTransitions/config.json`. Gegen 2.4.2.2 geprüft: die
+gepatchten Methoden haben dort dieselben Namen und Signaturen.
+
+### Woher kommen die langsamen Übergänge?
+
+
+Dekompiliert aus `holiday_ops.pkg` und `scripts.pkg` (uncompyle6):
+
+1. Jeder Bereich des Dorfs ist ein Lobby-State (`holiday_ops/gui/impl/lobby/states.py`).
+   Beim Betreten ruft `BaseState._onEntered` → `switchCamera(objectName, instantly)`
+   → `HangarCameraSystem.switchByCameraName(name, instantly=False)`.
+2. `HangarCameraSystem` (`cgf_components/hangar_camera_manager.py`):
+   * `__switchByCameraName` startet bei `instantly=False` eine Kamerafahrt,
+   * `__setupFlightParams` liest Dauer, Easing und Route aus der
+     `CameraFlightComponent` der Szene (Standard `_DURATION_ = 2.0` s),
+   * `__startFlight` erzeugt damit `BigWorld.CollidableTransitionCamera` bzw.
+     `RouteTransitionCamera`.
+3. Die UI des Dorfs wartet teils auf `onCameraSwitched` (Ende der Fahrt), bevor
+   sie Inhalte zeigt. Eine kürzere Fahrt macht also auch die UI schneller bereit.
+
+### Hooks
+
+| Methode | Was der Mod macht |
+|---|---|
+| `HangarCameraSystem.__setupFlightParams` | Original ausführen, danach `__flightParams.duration` mit `1/Tempo` multiplizieren (min. 0,05 s). Route und Easing bleiben gleich. |
+| `HangarCameraSystem.__switchByCameraName` | Bei Tempo 11x („Sofort“) `instantly=True` erzwingen (derselbe Pfad, den das Spiel selbst z. B. beim Öffnen aus Benachrichtigungen nutzt). |
+| `HangarCameraSystem.moveCamera` | `duration` skalieren bzw. bei 11x 0 (z. B. Marktplatz: 0,8 s). |
+
+Aufgabenmenü mit dem Charakter (`ho_challenge.py`): Beim Tab-Wechsel wartet die UI
+per `__waitForCameraLanding` auf `onCameraSwitched` (Fallback-Timeout 2 s) und zeigt
+den neuen Inhalt erst danach. Durch die kürzere Fahrt kommt der Inhalt entsprechend früher.
+
+Jeder Hook wird einzeln installiert. Fehlt eine Methode, fällt nur dieser Hook weg.
+
+#### Untere Leiste (`ho_glade_view.HOGladeView`)
+
+Beim Bereichswechsel setzt `__onSideBarSelected` `isTabSwitching=True`. Die Gameface-UI
+(`main/bundle.js`) blendet die Leiste daraufhin **fest 1500 ms** aus und ruft erst dann
+`onUpdateContentModel` → `__onUpdateContentModel` füllt die Leiste neu und setzt
+`isTabSwitching=False` → Einblenden.
+
+Der Hook auf `__onSideBarSelected` ruft `__onUpdateContentModel` aus Python früher auf:
+nach `1,5 s / Tempo`, bei 11x im nächsten Frame, und nur solange `isTabSwitching` noch
+gesetzt ist. Ruft das JS danach trotzdem noch einmal auf, wird nur derselbe Inhalt neu
+eingetragen. Das Einblenden selbst (ebenfalls 1500 ms im JS) bleibt, beginnt aber früher.
+
+### Nicht abgedeckt (bewusst)
+
+Animationen in der Gameface-UI (HTML/CSS/JS in `holiday_ops/gui/gameface/_dist/...`)
+lassen sich aus Python nicht beschleunigen, ohne die UI-Dateien zu ersetzen. Ausnahme ist
+die Wartezeit der unteren Leiste, weil das JS dafür auf einen Python-Callback wartet.
+Das widerspräche dem Ziel „keine Spielressourcen ersetzen“.
+
 ## Verträglichkeit
 
 * **Pet Auto Claim** (`gravity.pet_gift_auto_claim`, dekompiliert v2.0.7) patcht
@@ -149,8 +226,9 @@ Der „gesehen“-Status im Spiel bleibt unberührt, ebenso die Markierung an ei
   `openSacks` vollständig. Zusätzlich wird nie ein Beutel geöffnet, solange
   `HOSacksHelper.__onOpenProcess` gesetzt ist (Spiel oder anderer Mod öffnet gerade).
 * Paketname `holidayopsautocollect`, keine gemeinsamen Module mit anderen Mods.
-* HolidayOpsFastTransitions patcht nur das Garagen-Kamerasystem und die Dorf-Ansicht,
-  dieser Mod berührt keine Kamera- oder UI-Klassen.
+* HolidayOpsFastTransitions darf nicht mehr parallel installiert sein: beide würden
+  dieselben Kamera-Methoden beschleunigen (Tempo doppelt). `tools/build.py --install`
+  entfernt ihn deshalb aus allen `mods/<Version>`-Ordnern und Aslains Custom_mods.
 * Öffnet man währenddessen selbst das Dorf, sieht man denselben Zustand wie nach
   einem Klick auf „Sammeln“ (das Spiel aktualisiert sich über `onClientUpdated`).
 
@@ -165,4 +243,7 @@ holidayopsautocollect.collector: Ressourcen bei Freund 123456 werden abgeholt
 holidayopsautocollect.automation: Dorf-Automatik: Ferdinands Beutel - oeffnen
 holidayopsautocollect.automation: Dorf-Automatik: Aufwerten - Fir
 holidayopsautocollect.automation: Dorf-Automatik: Steves Aufgabe - guest_A #3 fuer 400 ny_amber
+holidayopsautocollect.automation: Dorf-Automatik: Muenzkauf - 1 Muenze fuer ny_crystal
+holidayopsautocollect.transitions: Kamera-Hooks installiert: ...
+holidayopsautocollect.transitions_bar: Leisten-Hook installiert
 ```

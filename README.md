@@ -12,7 +12,8 @@ Dazu erledigt er auf Wunsch die übrigen Klicks im Dorf (jeweils einzeln abschal
   auch der rote Punkt am Freunde-Tab
 * **Ferdinand (Redshire-Kater):** Beutel aus seinen Aufträgen öffnen
   (seine Echtgeld-Pakete werden nie gekauft)
-* **Geschenkautomat:** vorhandene Münzen einwerfen (es werden nie Münzen gekauft)
+* **Geschenkautomat:** vorhandene Münzen einwerfen und, falls eingeschaltet, neue Münzen
+  kaufen (nur aus Ressourcen-Überschuss, Standard: aus)
 * **Dorf ausbauen:** Weihnachtsbaum, Weihnachtsmarkt und Installation aufwerten,
   sobald die Ressourcen reichen
 * **Deko:** leere, freigeschaltete Plätze mit einer zufälligen Dekoration der
@@ -23,6 +24,9 @@ Dazu erledigt er auf Wunsch die übrigen Klicks im Dorf (jeweils einzeln abschal
 * **Haustier in der Garage** (ganzjährig, auch ohne Event): Geschenk abholen und
   täglichen Synergie-Klick machen
 
+Außerdem macht er die **Kamerafahrten im Dorf schneller** (Tempo-Slider von 1x bis Sofort).
+Das war früher der eigene Mod HolidayOpsFastTransitions, der jetzt hier aufgegangen ist.
+
 Ist der Mod **Pet Auto Claim** (`gravity.pet_gift_auto_claim`) installiert, macht
 der Haustier-Geschenke, Synergie und Ferdinands Beutel. Dieser Mod erkennt das und
 hält sich bei diesen Punkten komplett raus, damit nie zwei Mods dasselbe abholen.
@@ -32,12 +36,13 @@ zum nächsten Abklingzeit-Ende (z. B. **Tageswechsel**, während du in der Garag
 bist). Es kommen die normalen Meldungen des Spiels unten rechts
 („Ressourcen gesammelt“ bzw. „Ressourcen bei *Freund* gesammelt“).
 
-* reiner Python-Mod, **keine ersetzten Spielressourcen**: der Mod hört nur auf
+* reiner Python-Mod, **keine ersetzten Spielressourcen**: die Automatik hört nur auf
   `g_playerEvents` und ruft dieselben Funktionen auf, die auch die Buttons im
-  Feiertagsdorf benutzen. Einzige Ausnahme sind die Schalter für die roten Punkte:
-  Nur solange einer an ist, tauscht der Mod die Funktionen aus, die diese Punkte setzen.
-* verträgt sich mit HolidayOpsFastTransitions, DistanceMarker-Plus,
-  AltMinimapVehiclenames und allen anderen Mods
+  Feiertagsdorf benutzen. Ausnahmen: Die Schalter für die roten Punkte tauschen, nur
+  solange einer an ist, die Funktionen aus, die diese Punkte setzen. Die schnelleren
+  Übergänge hängen sich an das Kamerasystem der Garage und an die Dorf-Ansicht.
+* verträgt sich mit DistanceMarker-Plus, AltMinimapVehiclenames und allen anderen Mods.
+  HolidayOpsFastTransitions bitte entfernen (ist jetzt hier drin).
 * ohne Event (kein `holiday_ops`-Paket) holt er nur noch das Haustier-Geschenk ab
 * einstellbar über den Mod-Konfigurator (izeberg ModsSettingsAPI, optional) oder per `config.json`
 
@@ -49,6 +54,11 @@ bist). Es kommen die normalen Meldungen des Spiels unten rechts
 * **Sparschwein-Belohnung bei Freunden abholen** (Standard: an)
 * **Ferdinands Beutel öffnen** (Standard: an)
 * **Münzen im Geschenkautomaten einsetzen** (Standard: an)
+* **Münzen automatisch kaufen** (Standard: aus, braucht die Option davor): Ist keine
+  Münze mehr da, kauft der Mod eine und wirft sie ein, dann die nächste. Bezahlt wird
+  nur mit Überschuss: Von jeder Ressource bleibt immer so viel übrig, wie die nächste
+  Stufe von Baum, Markt und Installation und Steves nächste Aufgabe kosten. Es zahlt
+  die Ressource, von der am meisten übrig ist.
 * **Baum, Markt und Installation aufwerten** (Standard: an): ohne Bestätigungsdialog,
   das Objekt mit der niedrigsten Stufe zuerst
 * **Leere Deko-Plätze automatisch füllen** (Standard: an). Deko hat im Spiel keine
@@ -70,31 +80,42 @@ bist). Es kommen die normalen Meldungen des Spiels unten rechts
     Die Markierung an der einzelnen Deko bleibt.
 
   Eine Änderung wirkt beim nächsten Öffnen des Dorfs.
+* **Schnellere Kamerafahrten** (Standard: an) mit **Tempo** (Slider, Schritte 0,5):
+  `1x` = Original, `1,5x`–`10x` = schneller, `11x` = Sofort (Kamera springt ohne Fahrt).
+  Standard: `3x`. Gilt zwischen den Bereichen des Dorfs, in Steves Aufgabenmenü, auf dem
+  Marktplatz und für die untere Leiste (Dekorationsplätze, Stufe steigern). Wirkt sofort.
+  Beim ersten Start übernimmt der Mod Tempo und An/Aus aus der alten config.json von
+  HolidayOpsFastTransitions.
+
+Ganz unten auf der Einstellungsseite: „Von Lena_Kze in Deutschland gemacht. <3“
 
 Solange du selbst im Feiertagsdorf bist, wartet die Dorf-Automatik und legt los, sobald
 du wieder in der Garage bist. So kommt sie dir nicht in die Quere. Das Ressourcen-Sammeln
 läuft trotzdem.
 
 Reihenfolge, wenn mehreres gleichzeitig ansteht: Beutel → Sparschwein → Automat →
-Aufwerten → Deko → Steves Aufgaben → Haustier. Aufwerten kommt also vor Steves Aufgaben, falls
-beide dieselbe Ressource brauchen.
+Aufwerten → Deko → Steves Aufgaben → Münzkauf → Haustier. Aufwerten kommt also vor Steves
+Aufgaben, falls beide dieselbe Ressource brauchen, und der Münzkauf kommt zuletzt.
 
 Config-Datei: `[WoT]/mods/configs/HolidayOpsAutoCollect/config.json`
 
 ```json
 {
+    "buyCoins": false,
     "buyQuests": true,
     "claimPetGifts": true,
     "claimPiggyBank": true,
     "collectFriends": true,
     "collectOwn": true,
     "enabled": true,
+    "fastTransitions": true,
     "hangDecorations": true,
     "hideAllDots": false,
     "hideChallengeDot": false,
     "hideDecorationDot": false,
     "hideFriendsDot": false,
     "openSacks": true,
+    "transitionSpeed": 3.0,
     "upgradeObjects": true,
     "useGiftMachine": true
 }
@@ -102,7 +123,8 @@ Config-Datei: `[WoT]/mods/configs/HolidayOpsAutoCollect/config.json`
 
 ### Installation
 
-`HolidayOpsAutoCollect_X.wotmod` nach `[WoT]/mods/[Spielversion]/` kopieren.
+`HolidayOpsAutoCollect_X.wotmod` nach `[WoT]/mods/[Spielversion]/` kopieren, ältere
+Versionen und `HolidayOpsFastTransitions_*.wotmod` löschen.
 Für das Einstellungsmenü wird `izeberg.modssettingsapi` benötigt (z. B. aus Aslains Modpack).
 
 ### Bauen
@@ -115,3 +137,7 @@ py -3 tools\build.py --install  # zusätzlich ins neueste mods\<Version>\ und As
 ```
 
 Technische Details: [docs/TECHNIK.md](docs/TECHNIK.md)
+
+### Credits
+
+Von Lena_Kze in Deutschland gemacht. <3

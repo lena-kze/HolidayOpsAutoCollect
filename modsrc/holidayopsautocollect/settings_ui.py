@@ -1,19 +1,21 @@
 # Einstellungsseite im Mod-Konfigurator (izeberg ModsSettingsAPI, optional).
 # An/Aus = Schalter des Konfigurators, dazu ein Haken je Automatik:
-# links Ressourcen / Freunde / Ferdinand / Automat, rechts Dorf-Ausbau und
-# Steves Aufgaben.
+# links Ressourcen / Freunde / Ferdinand / Automat / rote Punkte, rechts
+# Dorf-Ausbau, Steves Aufgaben, Haustier und die Uebergaenge (Tempo-Slider).
+# Ganz unten die Credits.
 
 import logging
 
 from holidayopsautocollect import MOD_ID, MOD_NAME
-from holidayopsautocollect.config import g_config
+from holidayopsautocollect.config import g_config, SPEED_KEY, SPEED_MIN, SPEED_MAX, SPEED_STEP
 from holidayopsautocollect.translations import tr
 
 logger = logging.getLogger(__name__)
 
-_KEYS = ('enabled', 'collectOwn', 'collectFriends', 'claimPiggyBank', 'openSacks', 'useGiftMachine',
-         'upgradeObjects', 'hangDecorations', 'buyQuests', 'claimPetGifts',
-         'hideAllDots', 'hideFriendsDot', 'hideChallengeDot', 'hideDecorationDot')
+_BOOL_KEYS = ('enabled', 'collectOwn', 'collectFriends', 'claimPiggyBank', 'openSacks', 'useGiftMachine',
+              'buyCoins', 'upgradeObjects', 'hangDecorations', 'buyQuests', 'claimPetGifts',
+              'hideAllDots', 'hideFriendsDot', 'hideChallengeDot', 'hideDecorationDot', 'fastTransitions')
+_KEYS = _BOOL_KEYS + (SPEED_KEY,)
 
 _syncing = [False]
 
@@ -27,7 +29,10 @@ def toMsaSettings(values):
 
 
 def fromMsaSettings(settings):
-    return dict((key, bool(settings[key])) for key in _KEYS if key in settings)
+    values = dict((key, bool(settings[key])) for key in _BOOL_KEYS if key in settings)
+    if SPEED_KEY in settings:
+        values[SPEED_KEY] = settings[SPEED_KEY]
+    return values
 
 
 def _checkbox(key, values):
@@ -48,6 +53,7 @@ def buildTemplate(values):
             {'type': 'Label', 'text': tr('rewards_section')},
             _checkbox('openSacks', msa),
             _checkbox('useGiftMachine', msa),
+            _checkbox('buyCoins', msa),
             {'type': 'Label', 'text': tr('dots_section')},
             _checkbox('hideAllDots', msa),
             _checkbox('hideFriendsDot', msa),
@@ -62,6 +68,13 @@ def buildTemplate(values):
             _checkbox('buyQuests', msa),
             {'type': 'Label', 'text': tr('pet_section')},
             _checkbox('claimPetGifts', msa),
+            {'type': 'Label', 'text': tr('transitions_section')},
+            _checkbox('fastTransitions', msa),
+            {'type': 'Slider', 'text': tr(SPEED_KEY), 'varName': SPEED_KEY, 'value': msa[SPEED_KEY],
+             'minimum': SPEED_MIN, 'maximum': SPEED_MAX, 'snapInterval': SPEED_STEP,
+             'format': '{{value}}x', 'tooltip': _tooltip(tr(SPEED_KEY), tr(SPEED_KEY + '_tip'))},
+            {'type': 'Empty'},
+            {'type': 'Label', 'text': tr('credits')},
         ],
     }
 

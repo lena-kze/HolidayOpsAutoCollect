@@ -32,10 +32,17 @@ def version():
         return re.search(r'<version>\s*([^<\s]+)\s*</version>', f.read()).group(1)
 
 
+# Fruehere Einzel-Mods, die in diesem Mod aufgegangen sind: werden beim
+# Installieren entfernt, sonst wuerden z.B. zwei Mods die Kamera beschleunigen.
+OBSOLETE = ('HolidayOpsFastTransitions',)
+
+
 def run_tests():
-    rc = subprocess.call([sys.executable, '-B', os.path.join(ROOT, 'tests', 'test_mod.py')])
-    if rc:
-        sys.exit('Tests fehlgeschlagen - Build abgebrochen.')
+    # jede Testdatei im eigenen Prozess (unterschiedliche Spiel-Attrappen)
+    for path in sorted(glob.glob(os.path.join(ROOT, 'tests', 'test_*.py'))):
+        rc = subprocess.call([sys.executable, '-B', path])
+        if rc:
+            sys.exit('Tests fehlgeschlagen (%s) - Build abgebrochen.' % os.path.basename(path))
 
 
 def sources():
@@ -80,13 +87,20 @@ def install(wotmod):
         sys.exit('Kein mods/<Version>-Ordner unter %s gefunden.' % WOT_PATH)
     target_dir = max(dirs, key=lambda d: [int(x) for x in os.path.basename(d).split('.')])
     # Erst alte Versionen entfernen. Laeuft WoT, sind sie gesperrt: dann
-    # nichts kopieren, sonst laegen zwei Versionen nebeneinander.
-    for old in glob.glob(os.path.join(target_dir, NAME + '_*.wotmod')):
+    # nichts kopieren, sonst laegen zwei Versionen nebeneinander. Aufgegangene
+    # Einzel-Mods verschwinden aus allen mods/<Version>-Ordnern.
+    old_files = glob.glob(os.path.join(target_dir, NAME + '_*.wotmod'))
+    for name in OBSOLETE:
+        for folder in dirs:
+            old_files += glob.glob(os.path.join(folder, name + '_*.wotmod'))
+    for old in old_files:
         try:
             os.remove(old)
         except OSError:
             sys.exit('%s ist gesperrt - World of Tanks laeuft noch. Spiel schliessen und '
                      '"py -3 tools\\build.py --install" erneut ausfuehren.' % os.path.basename(old))
+        if not os.path.basename(old).startswith(NAME + '_'):
+            print('Entfernt (jetzt Teil dieses Mods): %s' % old)
     shutil.copy2(wotmod, target_dir)
     print('Installiert: %s' % os.path.join(target_dir, os.path.basename(wotmod)))
     # Aslain-Modpack installiert Custom_mods bei jedem Durchlauf mit.
@@ -94,6 +108,10 @@ def install(wotmod):
     if os.path.isdir(custom):
         for old in glob.glob(os.path.join(custom, NAME + '_*.wotmod')):
             os.remove(old)
+        for name in OBSOLETE:
+            for old in glob.glob(os.path.join(custom, name + '_*.wotmod')):
+                os.remove(old)
+                print('Entfernt (jetzt Teil dieses Mods): %s' % old)
         shutil.copy2(wotmod, custom)
         print('Fuer Aslain hinterlegt: %s' % os.path.join(custom, os.path.basename(wotmod)))
 
